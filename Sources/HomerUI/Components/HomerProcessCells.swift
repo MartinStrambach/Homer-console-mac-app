@@ -143,6 +143,24 @@ package struct HomerAgentGroupLabel: View {
 	}
 }
 
+/// The Started column: when the run was created, its first status change — where Duration counts
+/// from. In a narrow column the time wraps under the date.
+package struct HomerRunStartView: View {
+	let process: HomerProcess
+
+	package init(process: HomerProcess) {
+		self.process = process
+	}
+
+	package var body: some View {
+		Text((process.history.first?.timestamp).map { HomerFormat.timestamp($0) } ?? "—")
+			.scaledFont(.callout)
+			.monospacedDigit()
+			.foregroundStyle(.secondary)
+			.lineLimit(2)
+	}
+}
+
 /// The Duration column (Homer 1.39): how long the whole run has gone on, ticking while it is
 /// created or working.
 package struct HomerRunDurationView: View {

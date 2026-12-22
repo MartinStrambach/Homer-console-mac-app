@@ -313,6 +313,11 @@ struct HomerProcessListView: View {
 			}
 			.width(min: 50, ideal: 120)
 
+			TableColumn("Started") { process in
+				HomerRunStartView(process: process)
+			}
+			.width(min: 70, ideal: 130)
+
 			TableColumn("Duration") { process in
 				HomerRunDurationView(process: process)
 			}
