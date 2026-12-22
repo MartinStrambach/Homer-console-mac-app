@@ -528,7 +528,7 @@ struct HomerContinuationsPageTests {
 		await store.send(.recordTapped(.dispatch(dispatch))) {
 			$0.detail = HomerRecordDetailReducer.State(baseURL: Self.baseURL, record: .dispatch(dispatch))
 		}
-		await store.send(\.detail.task) {
+		await store.send(.detail(.presented(.task))) {
 			$0.detail?.isLoading = true
 		}
 		await store.receive(\.detail.loaded.success) {
@@ -536,7 +536,7 @@ struct HomerContinuationsPageTests {
 			$0.detail?.record = .dispatch(fresh)
 		}
 
-		await store.send(\.detail.cancelTapped)
+		await store.send(.detail(.presented(.cancelTapped)))
 		await store.receive(\.detail.delegate) {
 			$0.detail = nil
 		}
@@ -554,14 +554,14 @@ struct HomerContinuationsPageTests {
 				TextState("The question run #40 asked expires, and deploy never starts. This cannot be undone.")
 			}
 		}
-		await store.send(\.dispatches.alert.dismiss) {
+		await store.send(.dispatches(.alert(.dismiss))) {
 			$0.dispatches.alert = nil
 		}
 
 		await store.send(.recordTapped(.dispatch(dispatch))) {
 			$0.detail = HomerRecordDetailReducer.State(baseURL: Self.baseURL, record: .dispatch(dispatch))
 		}
-		await store.send(\.detail.processTapped, 40)
+		await store.send(.detail(.presented(.processTapped(processId: 40))))
 		await store.receive(\.detail.delegate) {
 			$0.detail = nil
 		}
