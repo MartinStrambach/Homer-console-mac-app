@@ -12,7 +12,7 @@ import Testing
 @MainActor
 @Suite("Homer instance", .dependencies)
 struct HomerInstanceReducerTests {
-	private static let baseURL = "https://homer.example.com"
+	private nonisolated static let baseURL = "https://homer.example.com"
 	private let admin = HomerUser(username: "admin", role: "admin")
 	private let question = HomerQuestion(
 		id: "q-1",

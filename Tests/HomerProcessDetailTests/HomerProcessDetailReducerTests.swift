@@ -9,7 +9,7 @@ import Testing
 @MainActor
 @Suite("Homer process page", .dependencies)
 struct HomerProcessDetailReducerTests {
-	private static let baseURL = "https://homer.example.com"
+	private nonisolated static let baseURL = "https://homer.example.com"
 	private let admin = HomerUser(username: "admin", role: "admin")
 
 	private func state(_ process: HomerProcess? = nil, user: HomerUser? = nil) -> HomerProcessDetailReducer.State {
@@ -522,7 +522,7 @@ struct HomerProcessDetailReducerTests {
 @MainActor
 @Suite("Homer command output", .dependencies)
 struct HomerProcessOutputReducerTests {
-	private static let baseURL = "https://homer.example.com"
+	private nonisolated static let baseURL = "https://homer.example.com"
 
 	private func state(isLive: Bool = false, harness: HomerLLMHarness? = nil) -> HomerProcessOutputReducer.State {
 		HomerProcessOutputReducer.State(
@@ -536,7 +536,7 @@ struct HomerProcessOutputReducerTests {
 		)
 	}
 
-	private static func cursor(_ id: String) -> HomerLLMCursor {
+	private nonisolated static func cursor(_ id: String) -> HomerLLMCursor {
 		HomerLLMCursor(id)!
 	}
 
