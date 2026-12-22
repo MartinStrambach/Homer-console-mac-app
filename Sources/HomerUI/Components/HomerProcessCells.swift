@@ -143,8 +143,8 @@ package struct HomerAgentGroupLabel: View {
 	}
 }
 
-/// The Started column: when the run was created, its first status change — where Duration counts
-/// from. In a narrow column the time wraps under the date.
+/// The Started column: the time the run was created, its first status change — where Duration
+/// counts from. The date is in the tooltip.
 package struct HomerRunStartView: View {
 	let process: HomerProcess
 
@@ -153,11 +153,12 @@ package struct HomerRunStartView: View {
 	}
 
 	package var body: some View {
-		Text((process.history.first?.timestamp).map { HomerFormat.timestamp($0) } ?? "—")
+		let start = process.history.first?.timestamp
+		Text(start.map { HomerFormat.timeOfDay($0) } ?? "—")
 			.scaledFont(.callout)
 			.monospacedDigit()
 			.foregroundStyle(.secondary)
-			.lineLimit(2)
+			.help(start.map { HomerFormat.timestamp($0) } ?? "")
 	}
 }
 

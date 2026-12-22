@@ -373,7 +373,7 @@ private struct HomerAgentRunTable: View {
 			TableColumn("Started") { process in
 				HomerRunStartView(process: process)
 			}
-			.width(min: 70, ideal: 130)
+			.width(min: 60, ideal: 75)
 
 			TableColumn("Duration") { process in
 				HomerRunDurationView(process: process)
