@@ -638,6 +638,78 @@ struct HomerInstanceReducerTests {
 		await store.skipInFlightEffects()
 	}
 
+	@Test("the search narrows the loaded rows by every word, and reads Flow cells once typing pauses")
+	func searchProcesses() async {
+		let clock = TestClock()
+		let tagged = HomerProcess(id: 3, status: .working, agentName: "factory", costUsd: 1, tags: ["ticket-42"])
+		let scheduled = HomerProcess(id: 2, status: .finished, agentName: "nightly", owner: "system:cron", costUsd: 2)
+		let failed = HomerProcess(
+			id: 1,
+			status: .failed,
+			agentName: "factory",
+			group: "Pipeline",
+			costUsd: 4,
+			failureReason: "Skipped: the lock is held"
+		)
+		let queries = LockIsolated<[HomerProcessQuery]>([])
+		var initialState = signedInState()
+		initialState.isActive = true
+		initialState.rootsOnly = true
+		initialState.processes = [tagged, scheduled, failed]
+		initialState.processTotal = 3
+		initialState.flowSummaryRootIDs = [3, 2, 1]
+		let store = TestStore(initialState: initialState) {
+			HomerInstanceReducer()
+		} withDependencies: {
+			$0.continuousClock = clock
+			$0[HomerClient.self].processes = { _, query in
+				queries.withValue { $0.append(query) }
+				return HomerProcessPage(processes: [], total: 0)
+			}
+		}
+
+		await store.send(.binding(.set(\.searchText, "fact"))) {
+			$0.searchText = "fact"
+			$0.flowSummaryRootIDs = [3, 1]
+		}
+		#expect(store.state.isSearching)
+		#expect(store.state.visibleProcesses.map(\.id) == [3, 1])
+		#expect(store.state.listedCostUsd == 5)
+		// Still typing: the cells of the first rows are never read.
+		await clock.advance(by: .milliseconds(100))
+		await store.send(.binding(.set(\.searchText, "FACTORY ticket"))) {
+			$0.searchText = "FACTORY ticket"
+			$0.flowSummaryRootIDs = [3]
+		}
+		await clock.advance(by: HomerInstanceReducer.searchFlowSummaryDelay)
+		await store.receive(\.flowSummariesLoaded) {
+			$0.flowSummaries = [3: HomerFlowSummary(page: HomerProcessPage(processes: [], total: 0))]
+		}
+		#expect(queries.value == [HomerProcessQuery(rootProcessId: 3, limit: HomerFlowSummary.fetchLimit)])
+		#expect(store.state.hiddenScheduledRunCount == 0)
+		await store.skipInFlightEffects()
+	}
+
+	@Test("a search word matches the ID, agent, group, tags, owner, last command or failure; #n only that run")
+	func processSearchMatching() {
+		let process = HomerProcess(
+			id: 123,
+			status: .working,
+			agentName: "code-review",
+			group: "Pipeline",
+			owner: "session:alice",
+			executions: [HomerProcess.Execution(label: "checkout", resultCode: 0)],
+			currentCommand: "Run Claude",
+			tags: ["MR-7"]
+		)
+		for text in ["", "  ", "12", "#123", "review", "pipeline", "mr-7", "ALICE", "claude", "code alice"] {
+			#expect(HomerProcessSearch(text).matches(process), "\(text)")
+		}
+		for text in ["#12", "#1234", "checkout", "code bob", "nightly"] {
+			#expect(!HomerProcessSearch(text).matches(process), "\(text)")
+		}
+	}
+
 	@Test("group labels show until turned off, for every instance, and stay off")
 	func groupLabelsToggle() async {
 		let initialState = signedInState()
