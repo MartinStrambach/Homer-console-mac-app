@@ -47,8 +47,12 @@ public nonisolated enum HomerDispatchStatus: String, CaseIterable, Sendable, Has
 /// as one of its inputs — once someone answers it.
 public nonisolated struct HomerDispatch: Equatable, Sendable, Identifiable, Decodable {
 	public var id: Int
-	/// The question whose answer starts the agent.
+	/// The question whose answer starts the agent. For a group it names none: the server fills in
+	/// a `group:<uuid>` of its own, and the questions are `questionIds`.
 	public var questionId: String
+	/// A group's questions, in the order their answers are passed on (Homer 1.42, ADR-0109): each is
+	/// answered on its own, and the agent starts once, after the last. Empty or nil for one question.
+	public var questionIds: [String]?
 	public var status: HomerDispatchStatus
 	/// The agent started once the question is answered.
 	public var agentName: String
@@ -71,6 +75,7 @@ public nonisolated struct HomerDispatch: Equatable, Sendable, Identifiable, Deco
 	public init(
 		id: Int,
 		questionId: String,
+		questionIds: [String]? = nil,
 		status: HomerDispatchStatus,
 		agentName: String,
 		answerParam: String? = nil,
@@ -85,6 +90,7 @@ public nonisolated struct HomerDispatch: Equatable, Sendable, Identifiable, Deco
 	) {
 		self.id = id
 		self.questionId = questionId
+		self.questionIds = questionIds
 		self.status = status
 		self.agentName = agentName
 		self.answerParam = answerParam
@@ -96,6 +102,19 @@ public nonisolated struct HomerDispatch: Equatable, Sendable, Identifiable, Deco
 		self.dispatchedAt = dispatchedAt
 		self.dispatchedProcessId = dispatchedProcessId
 		self.error = error
+	}
+
+	/// Every question it waits for: a group's, or its one.
+	public var allQuestionIds: [String] {
+		guard let questionIds, !questionIds.isEmpty else {
+			return [questionId]
+		}
+		return questionIds
+	}
+
+	/// Whether it waits for several answers.
+	public var isGroup: Bool {
+		allQuestionIds.count > 1
 	}
 
 	/// Only a dispatch whose question is still open can be cancelled (which expires the

@@ -56,6 +56,20 @@ struct HomerRunnerModelsTests {
 		#expect(runners[3].instances.map(\.capacityText) == ["2 / 2", "1 / 4"])
 	}
 
+	@Test("an instance on another release than the server's is a mismatch; the slim image is not")
+	func versionMismatch() throws {
+		func instance(_ version: String?) -> HomerRunnerInstance {
+			HomerRunnerInstance(instanceId: "a", name: "a", lastSeenAt: 0, registeredAt: 0, version: version)
+		}
+		#expect(instance("1.48.0").isVersionMismatch(homerVersion: "1.49.0"))
+		#expect(!instance("1.49.0").isVersionMismatch(homerVersion: "1.49.0-slim"))
+		#expect(!instance(nil).isVersionMismatch(homerVersion: "1.49.0"))
+		#expect(!instance("1.49.0").isVersionMismatch(homerVersion: nil))
+
+		let json = #"{ "instanceId": "a", "lastSeenAt": 1, "registeredAt": 1, "version": "1.49.0" }"#
+		#expect(try JSONDecoder().decode(HomerRunnerInstance.self, from: Data(json.utf8)).version == "1.49.0")
+	}
+
 	@Test("a runner without tags or instances decodes; one without its alias does not")
 	func lenientDecoding() throws {
 		let runner = try JSONDecoder().decode(HomerRunner.self, from: Data(#"{ "alias": "x", "kind": "local", "inUse": 0 }"#.utf8))

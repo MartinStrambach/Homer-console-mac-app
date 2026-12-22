@@ -438,7 +438,7 @@ struct HomerInstanceView: View {
 			case .costs:
 				HomerCostsView(store: store.scope(\.costs, action: \.costs))
 			case .runners:
-				HomerRunnersView(store: store.scope(\.runners, action: \.runners))
+				HomerRunnersView(store: store.scope(\.runners, action: \.runners), homerVersion: store.homerVersion)
 			}
 		}
 	}

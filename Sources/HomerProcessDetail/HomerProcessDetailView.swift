@@ -231,6 +231,9 @@ package struct HomerProcessDetailView<Questions: View>: View {
 					if let reason = process.failureReasonSentence {
 						failureReason(reason, blockedBy: process.blockingRunId)
 					}
+					if let stop = process.stop {
+						gracefulStop(stop)
+					}
 					stats(process)
 					if contentWidth >= Self.twoColumnWidth {
 						// The run's work beside its history and where it ran.
@@ -315,6 +318,29 @@ package struct HomerProcessDetailView<Questions: View>: View {
 		.frame(maxWidth: .infinity, alignment: .leading)
 		.padding(12)
 		.homerInset(tint: .red)
+	}
+
+	/// Why a graceful stop ended the run (Homer 1.42) and what its stop steps did — the web
+	/// console does not show it, so there the run just reads as failed.
+	private func gracefulStop(_ stop: HomerProcess.Stop) -> some View {
+		HStack(alignment: .firstTextBaseline, spacing: 8) {
+			Image(systemName: "stop.circle.fill")
+				.foregroundStyle(.orange)
+			VStack(alignment: .leading, spacing: 4) {
+				Text(stop.reason.title)
+					.fontWeight(.medium)
+				Text([stop.sentence, stop.stopStepsSentence].compactMap(\.self).joined(separator: " "))
+					.textSelection(.enabled)
+					.fixedSize(horizontal: false, vertical: true)
+				Text(HomerFormat.timestamp(stop.at))
+					.scaledFont(.caption, design: .monospaced)
+					.foregroundStyle(.secondary)
+			}
+		}
+		.scaledFont(.callout)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(12)
+		.homerInset(tint: .orange)
 	}
 
 	/// From this wide on, the timeline and runner move to a column of their own.
@@ -552,6 +578,9 @@ struct HomerRunnerPanel: View {
 						}
 					}
 				}
+				if let termination = runner.termination {
+					self.termination(termination)
+				}
 				if let failure = runner.startupFailure {
 					DisclosureGroup(isExpanded: $showsStartupFailure) {
 						VStack(alignment: .leading, spacing: 6) {
@@ -577,6 +606,32 @@ struct HomerRunnerPanel: View {
 			}
 			.scaledFont(.callout)
 		}
+	}
+
+	/// Why the pod died, or how the connection to it was lost.
+	private func termination(_ termination: HomerProcess.Runner.Termination) -> some View {
+		VStack(alignment: .leading, spacing: 4) {
+			Text(termination.title)
+				.fontWeight(.medium)
+				.foregroundStyle(.red)
+				.help(termination.reason)
+			if !termination.message.isEmpty {
+				Text(termination.message)
+			}
+			if let launched = termination.launchedSentence {
+				Text(launched)
+			}
+			if let detail = termination.execLossDetail {
+				Text(detail)
+					.scaledFont(.caption, design: .monospaced)
+					.foregroundStyle(.secondary)
+			}
+		}
+		.textSelection(.enabled)
+		.fixedSize(horizontal: false, vertical: true)
+		.frame(maxWidth: .infinity, alignment: .leading)
+		.padding(10)
+		.homerInset(tint: .red)
 	}
 
 	private var times: [(String, Double)] {
@@ -679,6 +734,14 @@ struct HomerExecutionRow: View {
 		if execution.outputTruncated == true {
 			HomerPill("Output truncated", color: .orange, systemImage: "scissors")
 				.help("The command's output passed the server's size cap (maxOutputBytes), which killed the command: its output ends there")
+		}
+		if execution.onStop == true {
+			HomerPill("Stop step", color: .gray)
+				.help("One of the agent's onStop steps, run because the run was stopped")
+		}
+		if let stoppedBy = execution.stoppedBy {
+			HomerPill(stoppedBy.title, color: .orange)
+				.help("A graceful stop interrupted this command")
 		}
 		if execution.skipped == true {
 			HomerPill("Skipped", color: .gray)

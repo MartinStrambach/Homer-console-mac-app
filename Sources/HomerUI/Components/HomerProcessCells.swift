@@ -52,8 +52,8 @@ package struct HomerStatusIcon: View {
 	}
 }
 
-/// The process list's Status column: the status's icon, why it failed before it started, and
-/// its open questions.
+/// The process list's Status column: the status's icon, why it failed when its commands do not
+/// say (`endReason`), and its open questions.
 package struct HomerProcessStatusCell: View {
 	let process: HomerProcess
 
@@ -64,7 +64,7 @@ package struct HomerProcessStatusCell: View {
 	package var body: some View {
 		HStack(spacing: 6) {
 			HomerStatusIcon(status: process.status)
-			if let reason = process.failureReason {
+			if let reason = process.endReason {
 				HomerFailureReasonBadge(reason: reason)
 			}
 			HomerQuestionCountBadge(count: process.openQuestions ?? 0)
@@ -72,8 +72,8 @@ package struct HomerProcessStatusCell: View {
 	}
 }
 
-/// Why a run ended `FAILED` before any command started, beside its status in a row
-/// (`FailureReason`'s `inline` variant, Homer 1.38). Cut to one line; the whole sentence is the
+/// Why a run ended `FAILED`, beside its status in a row (`FailureReason`'s `inline` variant, Homer
+/// 1.38, which the console shows only for a run that failed before it started). Cut to one line; the whole sentence is the
 /// tooltip.
 package struct HomerFailureReasonBadge: View {
 	let reason: String

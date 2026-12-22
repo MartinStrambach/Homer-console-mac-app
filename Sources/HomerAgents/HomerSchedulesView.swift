@@ -171,6 +171,14 @@ package struct HomerSchedulesView: View {
 	}
 }
 
+/// A schedule the deployment turned off, where its next run would be.
+struct HomerCronOffPill: View {
+	var body: some View {
+		HomerPill("Off", color: .gray)
+			.help("The schedule is turned off on this server (cron.enabled): it does not fire by itself")
+	}
+}
+
 /// A stat tile as a button: its edge tints under the pointer, as a card's does, and it dims
 /// while pressed.
 private struct HomerStatButtonStyle: ButtonStyle {
@@ -333,6 +341,9 @@ struct HomerScheduleRow: View {
 				Text(HomerFormat.timestamp(nextRunAt))
 					.scaledFont(.caption, design: .monospaced)
 					.foregroundStyle(.secondary)
+			}
+			else if !cron.isEnabled {
+				HomerCronOffPill()
 			}
 			else {
 				Text("Not planned")

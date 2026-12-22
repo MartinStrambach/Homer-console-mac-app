@@ -10,6 +10,9 @@ public struct HomerAgentsClient: Sendable {
 	public var agents: @Sendable (_ baseURL: String) async throws -> [HomerAgent]
 	/// Re-reads every agent definition from disk. Admins only.
 	public var reload: @Sendable (_ baseURL: String) async throws -> HomerAgentReloadResult
+	/// What the last scan of the definitions could not load; nil from a server before Homer 1.44.
+	/// Admins only: anyone else gets the same nil.
+	public var loadErrors: @Sendable (_ baseURL: String) async throws -> HomerAgentLoadErrors?
 	/// Starts a run and returns its process id.
 	public var run: @Sendable (_ baseURL: String, _ agentName: String, _ request: HomerAgentRunRequest) async throws -> Int
 	/// Starts the agent now as its cron would. Admins only. Returns before the run exists, and
@@ -26,6 +29,7 @@ extension HomerAgentsClient: DependencyKey {
 	public static let liveValue = HomerAgentsClient(
 		agents: { try await HomerAPI.agents(baseURL: $0) },
 		reload: { try await HomerAPI.reloadAgents(baseURL: $0) },
+		loadErrors: { try await HomerAPI.agentLoadErrors(baseURL: $0) },
 		run: { try await HomerAPI.runAgent(baseURL: $0, name: $1, request: $2) },
 		fireCron: { try await HomerAPI.fireAgentCron(baseURL: $0, name: $1) },
 		create: { try await HomerAPI.createAgent(baseURL: $0, name: $1) },
@@ -44,6 +48,15 @@ extension HomerAPI {
 
 	static func reloadAgents(baseURL: String) async throws -> HomerAgentReloadResult {
 		try await decode(HomerAgentReloadResult.self, from: send("POST", "/api/v1/agents/reload", baseURL: baseURL))
+	}
+
+	static func agentLoadErrors(baseURL: String) async throws -> HomerAgentLoadErrors? {
+		do {
+			return try await decode(HomerAgentLoadErrors.self, from: send("GET", "/api/v1/agents/load-errors", baseURL: baseURL))
+		}
+		catch HomerAPIError.server(status: 404, _) {
+			return nil
+		}
 	}
 
 	/// The inputs may include request headers, and the run's refusals (409 another run still

@@ -55,6 +55,14 @@ public struct HomerAgentsReducer: Sendable {
 		public internal(set) var isReloading = false
 		public internal(set) var reloadResult: HomerAgentReloadResult?
 		public internal(set) var reloadError: String?
+		/// What the server's last scan could not load, for an admin; nil until read, and from a
+		/// server before Homer 1.44.
+		public internal(set) var loadErrors: HomerAgentLoadErrors?
+		/// The ones the user closed the panel on: it comes back with a scan that fails differently,
+		/// or after a Reload.
+		var dismissedLoadErrors: HomerAgentLoadErrors?
+		/// The user is an admin, whom the server tells: each poll reads the load errors too.
+		var readsLoadErrors = false
 		@Presents
 		public var runAgent: HomerRunAgentReducer.State?
 		@Presents
@@ -86,6 +94,16 @@ public struct HomerAgentsReducer: Sendable {
 
 		var isShown: Bool {
 			shownPage != nil
+		}
+
+		/// The load errors to show: none once dismissed, nor while Reload's own result lists them.
+		public var visibleLoadErrors: HomerAgentLoadErrors? {
+			guard let loadErrors, !loadErrors.errors.isEmpty, loadErrors != dismissedLoadErrors,
+			      reloadResult?.errors.isEmpty ?? true
+			else {
+				return nil
+			}
+			return loadErrors
 		}
 
 		/// The Agents page's cards: those the group tab, the search and the filter all let through.
@@ -170,6 +188,10 @@ public struct HomerAgentsReducer: Sendable {
 		case reloadFinished(Result<HomerAgentReloadResult, any Error>)
 		case reloadResultDismissed
 		case reloadErrorDismissed
+		/// The Agents page is on screen for an admin, the one the server tells its load errors.
+		case loadErrorsNeeded
+		case loadErrorsLoaded(HomerAgentLoadErrors)
+		case loadErrorsDismissed
 
 		case runTapped(agentName: String)
 		case runAgent(PresentationAction<HomerRunAgentReducer.Action>)
@@ -291,6 +313,7 @@ public struct HomerAgentsReducer: Sendable {
 				switch result {
 				case let .success(reloadResult):
 					state.reloadResult = reloadResult
+					state.dismissedLoadErrors = nil
 					// The console refetches the list after a reload.
 					return state.isShown ? poll(state) : .none
 				case let .failure(error):
@@ -307,6 +330,25 @@ public struct HomerAgentsReducer: Sendable {
 
 			case .reloadErrorDismissed:
 				state.reloadError = nil
+				return .none
+
+			case .loadErrorsNeeded:
+				guard !state.readsLoadErrors else {
+					return .none
+				}
+				state.readsLoadErrors = true
+				return state.isShown ? poll(state) : .none
+
+			case let .loadErrorsLoaded(loadErrors):
+				// One asked for before signing out lands in a state that never asked.
+				guard state.readsLoadErrors else {
+					return .none
+				}
+				state.loadErrors = loadErrors
+				return .none
+
+			case .loadErrorsDismissed:
+				state.dismissedLoadErrors = state.loadErrors
 				return .none
 
 			case let .runTapped(agentName):
@@ -551,9 +593,13 @@ public struct HomerAgentsReducer: Sendable {
 
 	/// Fetches right away, then every `pollInterval`. Restarting it replaces the running loop.
 	private func poll(_ state: State) -> Effect<Action> {
-		.run { [baseURL = state.baseURL] send in
+		.run { [baseURL = state.baseURL, readsLoadErrors = state.readsLoadErrors] send in
 			while true {
 				await send(.agentsLoaded(Result { try await agentsClient.agents(baseURL) }))
+				// A failure keeps the last ones, silently: the list's own read says what is wrong.
+				if readsLoadErrors, let loadErrors = try? await agentsClient.loadErrors(baseURL) {
+					await send(.loadErrorsLoaded(loadErrors))
+				}
 				try await clock.sleep(for: Self.pollInterval)
 			}
 		}

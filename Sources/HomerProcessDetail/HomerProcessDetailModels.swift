@@ -56,8 +56,8 @@ public nonisolated enum HomerArtifactPath {
 	}
 
 	/// The running command's output files, which no execution names yet.
-	public static func liveOutput(executionIndex: Int, stream: HomerOutputStream) -> String {
-		"cmd_\(executionIndex).\(stream == .stdout ? "out" : "err")"
+	public static func liveOutput(commandIndex: Int, stream: HomerOutputStream) -> String {
+		"cmd_\(commandIndex).\(stream == .stdout ? "out" : "err")"
 	}
 }
 

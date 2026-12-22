@@ -27,13 +27,13 @@ public nonisolated enum HomerOutputStream: String, CaseIterable, Equatable, Send
 }
 
 extension HomerAPI {
-	/// Tails command `executionIndex`'s output from byte `offset` on: the server sends what the
+	/// Tails command `commandIndex`'s output from byte `offset` on: the server sends what the
 	/// file holds past it, then new bytes as they are written, and ends once the run has. A
 	/// command that has not written its first byte yet answers 404.
 	package static func logEvents(
 		baseURL: String,
 		processId: Int,
-		executionIndex: Int,
+		commandIndex: Int,
 		stream: HomerOutputStream,
 		offset: Int
 	) -> AsyncThrowingStream<HomerLogEvent, any Error> {
@@ -41,7 +41,7 @@ extension HomerAPI {
 			"/api/v1/stream/processes/\(processId)/logs",
 			baseURL: baseURL,
 			queryItems: [
-				URLQueryItem(name: "cmd", value: String(executionIndex)),
+				URLQueryItem(name: "cmd", value: String(commandIndex)),
 				URLQueryItem(name: "stream", value: stream.apiValue),
 			],
 			// The byte offset to resume from (absent: from the start of the file).

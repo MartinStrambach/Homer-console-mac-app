@@ -31,7 +31,7 @@ extension HomerAgentEditorClient: DependencyKey {
 		deleteFile: { try await HomerAPI.deleteAgentFile(baseURL: $0, agentName: $1, path: $2) },
 		debug: { try await HomerAPI.debugAgentCommand(baseURL: $0, agentName: $1, request: $2) },
 		logEvents: {
-			HomerAPI.logEvents(baseURL: $0, processId: $1, executionIndex: $2, stream: $3, offset: $4)
+			HomerAPI.logEvents(baseURL: $0, processId: $1, commandIndex: $2, stream: $3, offset: $4)
 		}
 	)
 }

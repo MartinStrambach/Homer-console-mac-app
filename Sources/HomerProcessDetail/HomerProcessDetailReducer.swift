@@ -206,6 +206,7 @@ public struct HomerProcessDetailReducer: Sendable {
 		case executionToggled(index: Int)
 		case liveWorkflowToggled
 		case resumeSegmentsToggled
+		/// `executionIndex` is the row's position; the running command's is one past the last.
 		case viewOutputTapped(executionIndex: Int, stream: HomerOutputStream)
 		case downloadTapped(path: String)
 		case downloadFinished(path: String, Result<URL, any Error>)
@@ -440,6 +441,7 @@ public struct HomerProcessDetailReducer: Sendable {
 			guard let process = state.process else {
 				return .none
 			}
+			let commandIndex = process.commandIndex(at: executionIndex)
 			let paths: [HomerOutputStream: String]
 			let isLive: Bool
 			let kind: String?
@@ -454,7 +456,7 @@ public struct HomerProcessDetailReducer: Sendable {
 			else {
 				// The running command's files, which no execution names yet.
 				paths = Dictionary(uniqueKeysWithValues: HomerOutputStream.allCases.map {
-					($0, HomerArtifactPath.liveOutput(executionIndex: executionIndex, stream: $0))
+					($0, HomerArtifactPath.liveOutput(commandIndex: commandIndex, stream: $0))
 				})
 				isLive = true
 				kind = process.currentCommandKind
@@ -462,7 +464,7 @@ public struct HomerProcessDetailReducer: Sendable {
 			state.output = HomerProcessOutputReducer.State(
 				baseURL: state.baseURL,
 				processId: state.processId,
-				executionIndex: executionIndex,
+				commandIndex: commandIndex,
 				paths: paths,
 				stream: stream,
 				harness: HomerLLMHarness(kind: kind),

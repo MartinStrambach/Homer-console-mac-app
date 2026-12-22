@@ -62,7 +62,8 @@ public struct HomerProcessOutputReducer: Sendable {
 	public struct State: Equatable {
 		public let baseURL: String
 		public let processId: Int
-		public let executionIndex: Int
+		/// The command as the streams name it (`HomerProcess.commandIndex(at:)`), not its row.
+		public let commandIndex: Int
 		/// The files of each stream; a stream without one has no output to show.
 		public let paths: [HomerOutputStream: String]
 		public var stream: HomerOutputStream
@@ -83,7 +84,7 @@ public struct HomerProcessOutputReducer: Sendable {
 		public init(
 			baseURL: String,
 			processId: Int,
-			executionIndex: Int,
+			commandIndex: Int,
 			paths: [HomerOutputStream: String],
 			stream: HomerOutputStream,
 			harness: HomerLLMHarness? = nil,
@@ -93,7 +94,7 @@ public struct HomerProcessOutputReducer: Sendable {
 		) {
 			self.baseURL = baseURL
 			self.processId = processId
-			self.executionIndex = executionIndex
+			self.commandIndex = commandIndex
 			self.paths = paths
 			self.stream = stream
 			self.harness = harness
@@ -279,7 +280,7 @@ public struct HomerProcessOutputReducer: Sendable {
 		state.conversation.hasStarted = true
 		state.conversation.isStreaming = true
 		state.conversation.error = nil
-		return .run { [baseURL = state.baseURL, processId = state.processId, index = state.executionIndex, start = state.conversation.cursor?.id] send in
+		return .run { [baseURL = state.baseURL, processId = state.processId, index = state.commandIndex, start = state.conversation.cursor?.id] send in
 			var lastEventID = start
 			var failures = 0
 			while true {
@@ -345,7 +346,7 @@ public struct HomerProcessOutputReducer: Sendable {
 			return .none
 		}
 		state.outputs[stream]?.isTailing = true
-		return .run { [baseURL = state.baseURL, processId = state.processId, index = state.executionIndex, start = output.byteCount] send in
+		return .run { [baseURL = state.baseURL, processId = state.processId, index = state.commandIndex, start = output.byteCount] send in
 			var offset = start
 			var failures = 0
 			while true {

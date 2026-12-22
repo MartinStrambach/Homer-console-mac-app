@@ -161,6 +161,9 @@ struct HomerAgentCard: View {
 						Text("· Next")
 						HomerScheduleCountdownText(epochSeconds: nextRunAt)
 					}
+					else if !cron.isEnabled {
+						Text("· Off")
+					}
 				}
 				.lineLimit(1)
 			} icon: {
@@ -239,6 +242,9 @@ struct HomerAgentCard: View {
 						.textSelection(.enabled)
 					if !cron.timezone.isEmpty {
 						Text("(\(cron.timezone))")
+					}
+					if !cron.isEnabled {
+						HomerCronOffPill()
 					}
 				}
 			} icon: {
@@ -450,6 +456,47 @@ struct HomerAgentReloadBanner: View {
 		let title = Text(title).foregroundStyle(color).fontWeight(.medium)
 		return Text("\(title) \(names.joined(separator: ", "))")
 			.textSelection(.enabled)
+	}
+}
+
+/// The definitions the server's last scan skipped, with its reason for each
+/// (`agent-load-errors-panel.tsx`, Homer 1.44). Plain text: the server sends log lines.
+struct HomerAgentLoadErrorsBanner: View {
+	let loadErrors: HomerAgentLoadErrors
+	let onDismiss: () -> Void
+
+	/// The server keeps up to 500 messages; past this many they scroll, and the cards stay in view.
+	private static let maxUnscrolledMessages = 6
+
+	var body: some View {
+		HomerAgentDismissableBanner(tint: .red, onDismiss: onDismiss) {
+			VStack(alignment: .leading, spacing: 4) {
+				Label(loadErrors.title, systemImage: "exclamationmark.triangle.fill")
+					.fontWeight(.medium)
+					.foregroundStyle(.red)
+				if loadErrors.errors.count > Self.maxUnscrolledMessages {
+					ScrollView { messages }
+						.frame(height: 140)
+				}
+				else {
+					messages
+				}
+				if loadErrors.truncated > 0 {
+					Text("+\(loadErrors.truncated) more not shown")
+						.foregroundStyle(.secondary)
+				}
+			}
+		}
+	}
+
+	private var messages: some View {
+		VStack(alignment: .leading, spacing: 4) {
+			ForEach(Array(loadErrors.errors.enumerated()), id: \.offset) { _, error in
+				Text(verbatim: error)
+					.textSelection(.enabled)
+			}
+		}
+		.frame(maxWidth: .infinity, alignment: .leading)
 	}
 }
 

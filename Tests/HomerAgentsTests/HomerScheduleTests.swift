@@ -33,6 +33,18 @@ struct HomerScheduleTests {
 		])
 	}
 
+	@Test("a schedule turned off has no next run; an older server's is on")
+	func turnedOff() throws {
+		func cron(_ json: String) throws -> HomerAgent.Cron {
+			try JSONDecoder().decode(HomerAgent.Cron.self, from: Data(json.utf8))
+		}
+		let off = try cron(#"{ "expression": "0 9 * * *", "timezone": "UTC", "enabled": false, "nextRunAt": 1000, "lastRunAt": 500 }"#)
+		#expect(!off.isEnabled)
+		#expect(off.nextRunAt == nil)
+		#expect(off.lastRunAt == 500)
+		#expect(try cron(#"{ "expression": "0 9 * * *", "timezone": "UTC", "nextRunAt": 1000 }"#).isEnabled)
+	}
+
 	@Test("the countdown reads as the console's formatTimeUntil")
 	func countdown() {
 		let now = Date(timeIntervalSince1970: 1_000_000)

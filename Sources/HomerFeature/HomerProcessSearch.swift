@@ -26,7 +26,7 @@ nonisolated struct HomerProcessSearch: Equatable, Sendable {
 			process.group,
 			process.owner,
 			process.lastCommand?.label,
-			process.failureReason,
+			process.endReason,
 		]
 		.compactMap(\.self) + (process.tags ?? [])
 		return terms.allSatisfy { term in

@@ -194,6 +194,29 @@ struct HomerContinuationModelsTests {
 		#expect(list.dispatches.map(\.isCancellable) == [true, false, false])
 	}
 
+	@Test("a grouped dispatch waits for every question's answer, and never shows the server's stand-in ID")
+	func groupedDispatch() throws {
+		let json = """
+			{
+			  "id": 6, "questionId": "group:0b1c", "kind": "GROUP", "questionIds": ["q-1", "q-2", "q-3"],
+			  "status": "PENDING", "agentName": "deploy", "answerParam": "answer", "params": {},
+			  "originProcessId": 40, "originAgentName": "release", "createdAt": 1700000000
+			}
+			"""
+		let group = try JSONDecoder().decode(HomerDispatch.self, from: Data(json.utf8))
+		#expect(group.isGroup)
+		#expect(group.allQuestionIds == ["q-1", "q-2", "q-3"])
+		#expect(group.sentence == "When all 3 questions run 40 asked are answered, start deploy. Asked by release.")
+		#expect(group.chain[1].name == "3 answers")
+
+		var single = group
+		single.questionId = "q-1"
+		single.questionIds = []
+		#expect(!single.isGroup)
+		#expect(single.allQuestionIds == ["q-1"])
+		#expect(single.chain[1].name == "Answer")
+	}
+
 	@Test("a list query sends only the filters set")
 	func queryItems() {
 		#expect(HomerRecordQuery<HomerDispatchStatus>().queryItems == [URLQueryItem(name: "limit", value: "100")])

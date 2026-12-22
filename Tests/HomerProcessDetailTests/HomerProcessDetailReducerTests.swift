@@ -498,7 +498,7 @@ struct HomerProcessDetailReducerTests {
 			$0.output = HomerProcessOutputReducer.State(
 				baseURL: Self.baseURL,
 				processId: 7,
-				executionIndex: 1,
+				commandIndex: 1,
 				paths: [.stdout: "cmd_1.out", .stderr: "cmd_1.err"],
 				stream: .stdout,
 				harness: .opencode,
@@ -511,8 +511,49 @@ struct HomerProcessDetailReducerTests {
 			$0.output = HomerProcessOutputReducer.State(
 				baseURL: Self.baseURL,
 				processId: 7,
-				executionIndex: 0,
+				commandIndex: 0,
 				paths: [.stdout: "/runs/7/cmd_0.out"],
+				stream: .stdout
+			)
+		}
+	}
+
+	@Test("output is asked for by the command's own index: a debug run's one row is not command 0")
+	func outputOfDebugRun() async {
+		var run = HomerProcess(
+			id: 7,
+			status: .working,
+			agentName: "factory",
+			currentCommand: "develop",
+			currentCommandIndex: 2
+		)
+		let store = TestStore(initialState: state(run)) {
+			HomerProcessDetailReducer()
+		}
+
+		await store.send(.viewOutputTapped(executionIndex: 0, stream: .stdout)) {
+			$0.output = HomerProcessOutputReducer.State(
+				baseURL: Self.baseURL,
+				processId: 7,
+				commandIndex: 2,
+				paths: [.stdout: "cmd_2.out", .stderr: "cmd_2.err"],
+				stream: .stdout,
+				isLiveCommand: true
+			)
+		}
+
+		run.currentCommand = nil
+		run.currentCommandIndex = nil
+		run.executions = [.init(label: "develop", resultCode: 0, stdOut: "/runs/7/cmd_2.out", commandIndex: 2)]
+		await store.send(.processLoaded(processId: 7, .success(run))) {
+			$0.process = run
+		}
+		await store.send(.viewOutputTapped(executionIndex: 0, stream: .stdout)) {
+			$0.output = HomerProcessOutputReducer.State(
+				baseURL: Self.baseURL,
+				processId: 7,
+				commandIndex: 2,
+				paths: [.stdout: "/runs/7/cmd_2.out"],
 				stream: .stdout
 			)
 		}
@@ -528,7 +569,7 @@ struct HomerProcessOutputReducerTests {
 		HomerProcessOutputReducer.State(
 			baseURL: Self.baseURL,
 			processId: 7,
-			executionIndex: 1,
+			commandIndex: 1,
 			paths: [.stdout: "cmd_1.out", .stderr: "cmd_1.err"],
 			stream: .stdout,
 			harness: harness,
