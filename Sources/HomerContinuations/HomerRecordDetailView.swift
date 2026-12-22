@@ -31,14 +31,18 @@ struct HomerRecordDetailView: View {
 					}
 				case let .dispatch(dispatch):
 					content(dispatch, noun: HomerDispatchKind.noun) {
-						HomerGridRow("Question") {
-							HStack(spacing: 6) {
-								monospaced(dispatch.questionId)
-								copyButton(dispatch.questionId, help: "Copy question ID")
+						HomerGridRow(dispatch.isGroup ? "Questions" : "Question") {
+							VStack(alignment: .leading, spacing: 4) {
+								ForEach(dispatch.allQuestionIds, id: \.self) { questionId in
+									HStack(spacing: 6) {
+										monospaced(questionId)
+										copyButton(questionId, help: "Copy question ID")
+									}
+								}
 							}
 						}
 						if let answerParam = dispatch.answerParam {
-							HomerGridRow("Answer input") { monospaced(answerParam) }
+							HomerGridRow(dispatch.isGroup ? "Answers input" : "Answer input") { monospaced(answerParam) }
 						}
 					}
 				}

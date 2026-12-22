@@ -35,20 +35,20 @@ extension HomerAPI {
 		).processId
 	}
 
-	/// Follows command `executionIndex`'s conversation (`useLlmEventStream`): the server's
+	/// Follows command `commandIndex`'s conversation (`useLlmEventStream`): the server's
 	/// translation of an LLM harness command's stdout, from the start or — given the last
 	/// event's id — right after it, until the command is done. A command that is not an LLM
 	/// harness's answers 404, as does a server before Homer 1.27.
 	static func llmEvents(
 		baseURL: String,
 		processId: Int,
-		executionIndex: Int,
+		commandIndex: Int,
 		after lastEventID: String?
 	) -> AsyncThrowingStream<HomerLLMStreamEvent, any Error> {
 		let events = HomerAPI.events(
 			"/api/v1/stream/processes/\(processId)/llm-events",
 			baseURL: baseURL,
-			queryItems: [URLQueryItem(name: "cmd", value: String(executionIndex))],
+			queryItems: [URLQueryItem(name: "cmd", value: String(commandIndex))],
 			headers: lastEventID.map { [("Last-Event-ID", $0)] } ?? []
 		)
 		return AsyncThrowingStream { continuation in

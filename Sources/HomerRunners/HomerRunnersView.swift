@@ -7,9 +7,12 @@ import SwiftUI
 /// external runners' registered instances and the claim queue. Read-only.
 package struct HomerRunnersView: View {
 	let store: StoreOf<HomerRunnersReducer>
+	/// The server's version, which the instances' are compared with.
+	let homerVersion: String?
 
-	package init(store: StoreOf<HomerRunnersReducer>) {
+	package init(store: StoreOf<HomerRunnersReducer>, homerVersion: String?) {
 		self.store = store
+		self.homerVersion = homerVersion
 	}
 
 	package var body: some View {
@@ -144,6 +147,7 @@ package struct HomerRunnersView: View {
 					GridRow {
 						Text("Name")
 						Text("Domain")
+						Text("Version")
 						Text("Tags")
 						Text("Sessions / concurrency")
 							.gridColumnAlignment(.trailing)
@@ -162,6 +166,7 @@ package struct HomerRunnersView: View {
 								.help(instance.instanceId)
 							Text(instance.domain)
 								.lineLimit(1)
+							version(of: instance)
 							HomerRunnersTags(tags: instance.tags)
 							HomerRunnersCapacity(
 								text: instance.capacityText,
@@ -185,6 +190,30 @@ package struct HomerRunnersView: View {
 				}
 				.scaledFont(.body)
 			}
+		}
+	}
+
+	/// The instance's version, marked when it is not the server's.
+	@ViewBuilder
+	private func version(of instance: HomerRunnerInstance) -> some View {
+		if let version = instance.version {
+			let isMismatch = instance.isVersionMismatch(homerVersion: homerVersion)
+			HStack(spacing: 4) {
+				Text(version)
+					.scaledFont(.body, design: .monospaced)
+					.lineLimit(1)
+					.textSelection(.enabled)
+				if isMismatch {
+					Image(systemName: "exclamationmark.triangle.fill")
+						.foregroundStyle(.orange)
+				}
+			}
+			.help(isMismatch ? "Runner \(version) differs from Homer \(homerVersion ?? "")" : "")
+		}
+		else {
+			Text("Unknown")
+				.foregroundStyle(.secondary)
+				.help("The instance reported no version")
 		}
 	}
 

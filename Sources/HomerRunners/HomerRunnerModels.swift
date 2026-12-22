@@ -114,6 +114,8 @@ public nonisolated struct HomerRunnerInstance: Equatable, Sendable, Decodable, I
 	public var registeredAt: Double
 	/// Unregistered: it takes no new claims, and its sessions run to their end.
 	public var draining: Bool
+	/// The `homer-runner` version it registered with (Homer 1.43); nil when it reported none.
+	public var version: String?
 
 	public init(
 		instanceId: String,
@@ -124,7 +126,8 @@ public nonisolated struct HomerRunnerInstance: Equatable, Sendable, Decodable, I
 		activeSessions: Int = 0,
 		lastSeenAt: Double,
 		registeredAt: Double,
-		draining: Bool = false
+		draining: Bool = false,
+		version: String? = nil
 	) {
 		self.instanceId = instanceId
 		self.name = name
@@ -135,6 +138,7 @@ public nonisolated struct HomerRunnerInstance: Equatable, Sendable, Decodable, I
 		self.lastSeenAt = lastSeenAt
 		self.registeredAt = registeredAt
 		self.draining = draining
+		self.version = version
 	}
 
 	public init(from decoder: any Decoder) throws {
@@ -148,10 +152,11 @@ public nonisolated struct HomerRunnerInstance: Equatable, Sendable, Decodable, I
 		lastSeenAt = try container.decode(Double.self, forKey: .lastSeenAt)
 		registeredAt = try container.decode(Double.self, forKey: .registeredAt)
 		draining = try container.decodeIfPresent(Bool.self, forKey: .draining) ?? false
+		version = try container.decodeIfPresent(String.self, forKey: .version)
 	}
 
 	private enum CodingKeys: String, CodingKey {
-		case instanceId, name, tags, concurrency, activeSessions, lastSeenAt, registeredAt, draining
+		case instanceId, name, tags, concurrency, activeSessions, lastSeenAt, registeredAt, draining, version
 	}
 
 	public var id: String {
@@ -161,6 +166,19 @@ public nonisolated struct HomerRunnerInstance: Equatable, Sendable, Decodable, I
 	/// The console's "Sessions / concurrency" cell.
 	public var capacityText: String {
 		HomerRunnerFormat.capacity(inUse: activeSessions, concurrency: concurrency)
+	}
+
+	/// Whether it runs another release than the server: `-slim` names an image variant of the same
+	/// release, so it does not count. False while either version is unknown.
+	public func isVersionMismatch(homerVersion: String?) -> Bool {
+		guard let version, let homerVersion else {
+			return false
+		}
+		return Self.release(version) != Self.release(homerVersion)
+	}
+
+	private static func release(_ version: String) -> String {
+		version.hasSuffix("-slim") ? String(version.dropLast("-slim".count)) : version
 	}
 
 	func inDomain(_ domain: String) -> Self {

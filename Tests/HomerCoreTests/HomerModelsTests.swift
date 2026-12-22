@@ -136,6 +136,116 @@ struct HomerModelsTests {
 		#expect(process.lastCommand?.label == "test")
 	}
 
+	@Test("a command's square knows how long it took, unless its times are missing or reversed")
+	func commandDotDurations() {
+		let process = HomerProcess(
+			id: 1,
+			status: .finished,
+			agentName: "a",
+			executions: [
+				.init(label: "build", resultCode: 0, start: 100, end: 225),
+				.init(label: "test", resultCode: 0, start: 300, end: 200),
+				.init(label: "deploy", resultCode: 0, start: 300),
+			]
+		)
+		#expect(process.commandDots.map(\.duration) == [125, nil, nil])
+	}
+
+	@Test("a graceful stop, a pod's end and the commands' indexes decode; an older server sends none")
+	func decodesStopAndTermination() throws {
+		let json = """
+			{
+			  "id": 9, "status": "FAILED", "agentName": "deploy",
+			  "executions": [
+			    { "label": "build", "resultCode": 137, "stoppedBy": "step_timeout", "onStop": false, "commandIndex": 0 },
+			    { "label": "report", "resultCode": 0, "stoppedBy": null, "onStop": true, "commandIndex": 4 }
+			  ],
+			  "currentCommandIndex": 5,
+			  "runner": {
+			    "alias": null, "type": "kubernetes",
+			    "termination": {
+			      "reason": "ExecChannelLost", "message": "The channel closed", "launched": false,
+			      "execLoss": {
+			        "kind": "failure_status_no_exit", "closeCode": 1006, "closeReason": "",
+			        "status": { "status": "Failure", "reason": "InternalError", "message": "", "causes": [] }
+			      }
+			    }
+			  },
+			  "stop": { "reason": "step_timeout", "stepIndex": 0, "stepLabel": "build", "at": 1700000000, "stopSteps": "finished" }
+			}
+			"""
+		let process = try JSONDecoder().decode(HomerProcess.self, from: Data(json.utf8))
+
+		#expect(process.stop == .init(
+			reason: .stepTimeout,
+			stepIndex: 0,
+			stepLabel: "build",
+			at: 1_700_000_000,
+			stopSteps: .finished
+		))
+		#expect(process.executions.map(\.stoppedBy) == [.stepTimeout, nil])
+		#expect(process.executions.map(\.onStop) == [false, true])
+		let termination = try #require(process.runner?.termination)
+		#expect(termination.title == "Lost the connection to the pod")
+		#expect(termination.launchedSentence == "The command had not started.")
+		#expect(termination.execLossDetail == "Close code 1006 · InternalError")
+
+		let older = try JSONDecoder().decode(
+			HomerProcess.self,
+			from: Data(#"{ "id": 1, "status": "FAILED", "agentName": "a", "executions": [{ "label": "x", "resultCode": 1 }] }"#.utf8)
+		)
+		#expect(older.stop == nil)
+		#expect(older.endReason == nil)
+	}
+
+	@Test("a newer server's stop reason does not break the run")
+	func decodesUnknownStop() throws {
+		let json = #"{ "reason": "asked", "stepIndex": 1, "stepLabel": "build", "at": 1, "stopSteps": "partly" }"#
+		let stop = try JSONDecoder().decode(HomerProcess.Stop.self, from: Data(json.utf8))
+		#expect(stop.reason == .unknown)
+		#expect(stop.stopSteps == .unknown)
+		#expect(stop.stopStepsSentence == nil)
+	}
+
+	@Test("the streams' command index is the server's, else the row's position")
+	func commandIndex() {
+		var process = HomerProcess(
+			id: 1,
+			status: .working,
+			agentName: "a",
+			executions: [
+				.init(label: "build", resultCode: 1, commandIndex: 0),
+				.init(label: "report", resultCode: 0, onStop: true, commandIndex: 4),
+			],
+			currentCommand: "notify",
+			currentCommandIndex: 5
+		)
+		#expect((0 ... 2).map(process.commandIndex(at:)) == [0, 4, 5])
+
+		process.executions[1].commandIndex = nil
+		process.currentCommandIndex = nil
+		#expect((0 ... 2).map(process.commandIndex(at:)) == [0, 1, 2])
+	}
+
+	@Test("a row says why a run failed: before it started, stopped, or its pod's end — a finished one nothing")
+	func endReason() {
+		var process = HomerProcess(
+			id: 1,
+			status: .failed,
+			agentName: "a",
+			runner: .init(termination: .init(reason: "OOMKilled"))
+		)
+		#expect(process.endReason == "Out of memory")
+		process.stop = .init(reason: .runDeadline, stepIndex: 1, stepLabel: "build", at: 1, stopSteps: .none)
+		#expect(process.endReason == "Stopped: run time limit")
+		process.failureReason = "The queue is full"
+		#expect(process.endReason == "The queue is full")
+
+		process.failureReason = nil
+		process.status = .finished
+		#expect(process.endReason == nil)
+	}
+
 	@Test("a run's duration runs to now while it is active, else to its last status change")
 	func duration() {
 		let now = Date(timeIntervalSince1970: 1_000_500)

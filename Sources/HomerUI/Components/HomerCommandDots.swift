@@ -7,6 +7,8 @@ import SwiftUI
 package struct HomerCommandDots: View {
 	let states: [String]
 	let labels: [String]?
+	/// How long each command took, in seconds, for its tooltip (Homer 1.40).
+	private var durations: [TimeInterval?] = []
 
 	/// Beyond this the oldest are dropped: the newest and the running ones say the most.
 	private static let limit = 40
@@ -19,6 +21,7 @@ package struct HomerCommandDots: View {
 	/// A run's commands as the process list's row shows them (`commandDots`).
 	package init(_ dots: [HomerProcess.CommandDot]) {
 		self.init(states: dots.map(\.state), labels: dots.map(\.label))
+		durations = dots.map(\.duration)
 	}
 
 	package var body: some View {
@@ -29,9 +32,18 @@ package struct HomerCommandDots: View {
 					.fill(Self.color(state))
 					.frame(width: 7, height: 7)
 					.opacity(state == "running" ? 0.6 : 1)
-					.help(labels.map { "\($0[index]): \(state)" } ?? state)
+					.help(tooltip(index: index, state: state))
 			}
 		}
+	}
+
+	/// `build: ok (2m 5s)`, or as much of it as is known.
+	private func tooltip(index: Int, state: String) -> String {
+		let name = labels.map { "\($0[index]): \(state)" } ?? state
+		guard durations.indices.contains(index), let duration = durations[index] else {
+			return name
+		}
+		return "\(name) (\(HomerFormat.duration(from: 0, to: duration)))"
 	}
 
 	package static func color(_ state: String) -> Color {

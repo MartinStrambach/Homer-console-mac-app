@@ -27,6 +27,30 @@ public nonisolated enum HomerProcessStatus: String, CaseIterable, Sendable, Hash
 	}
 }
 
+/// What stopped a run gracefully (`StopReason`, Homer 1.42, ADR-0108).
+public nonisolated enum HomerStopReason: String, Equatable, Sendable, Decodable {
+	/// A command's own timeout, declared with `onTimeout: stop`.
+	case stepTimeout = "step_timeout"
+	/// The runner's limit on the whole run, ahead of Kubernetes enforcing it.
+	case runDeadline = "run_deadline"
+	case unknown
+
+	public init(from decoder: any Decoder) throws {
+		self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .unknown
+	}
+
+	public var title: String {
+		switch self {
+		case .stepTimeout:
+			"Stopped: step timeout"
+		case .runDeadline:
+			"Stopped: run time limit"
+		case .unknown:
+			"Stopped"
+		}
+	}
+}
+
 public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decodable {
 	public nonisolated struct HistoryEntry: Equatable, Sendable, Decodable {
 		public var timestamp: Double
@@ -60,6 +84,15 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		public var outputTruncated: Bool?
 		/// How an LLM harness command's spend was priced; nil for any other command.
 		public var llmAccounting: HomerLLMAccounting?
+		/// Why a graceful stop interrupted this command (Homer 1.42, ADR-0108); nil when none did.
+		public var stoppedBy: HomerStopReason?
+		/// One of the agent's `onStop:` steps, run after the run was stopped (Homer 1.42).
+		public var onStop: Bool?
+		/// The command's index in the agent's `commands` (Homer 1.44): what the output streams'
+		/// `cmd` names. Not the row's position — a debug run's only row is the command it ran, and
+		/// `onStop:` steps are numbered past every command, those that never ran included. Nil for
+		/// older rows and from an older server.
+		public var commandIndex: Int?
 
 		public init(
 			label: String,
@@ -72,7 +105,10 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			errMsg: String? = nil,
 			kind: String? = nil,
 			outputTruncated: Bool? = nil,
-			llmAccounting: HomerLLMAccounting? = nil
+			llmAccounting: HomerLLMAccounting? = nil,
+			stoppedBy: HomerStopReason? = nil,
+			onStop: Bool? = nil,
+			commandIndex: Int? = nil
 		) {
 			self.label = label
 			self.resultCode = resultCode
@@ -85,6 +121,76 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			self.kind = kind
 			self.outputTruncated = outputTruncated
 			self.llmAccounting = llmAccounting
+			self.stoppedBy = stoppedBy
+			self.onStop = onStop
+			self.commandIndex = commandIndex
+		}
+
+		/// How long it took, in seconds; nil when a time is missing or the two are reversed.
+		public var duration: TimeInterval? {
+			guard let start, let end, end >= start else {
+				return nil
+			}
+			return end - start
+		}
+	}
+
+	/// What a graceful stop did to a run it ended (`RunStop`, Homer 1.42, ADR-0108). The run's
+	/// status is `FAILED`.
+	public nonisolated struct Stop: Equatable, Sendable, Decodable {
+		/// How the agent's `onStop:` steps ended.
+		public enum StepsOutcome: String, Equatable, Sendable, Decodable {
+			case finished
+			case failed
+			/// The agent has none, or none ran.
+			case none
+			case unknown
+
+			public init(from decoder: any Decoder) throws {
+				self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .unknown
+			}
+		}
+
+		public var reason: HomerStopReason
+		/// The command the stop interrupted.
+		public var stepIndex: Int
+		public var stepLabel: String
+		/// When the stop was detected, in epoch seconds.
+		public var at: Double
+		public var stopSteps: StepsOutcome
+
+		public init(reason: HomerStopReason, stepIndex: Int, stepLabel: String, at: Double, stopSteps: StepsOutcome) {
+			self.reason = reason
+			self.stepIndex = stepIndex
+			self.stepLabel = stepLabel
+			self.at = at
+			self.stopSteps = stopSteps
+		}
+
+		/// What stopped the run, as a sentence.
+		public var sentence: String {
+			switch reason {
+			case .stepTimeout:
+				"“\(stepLabel)” ran into its own timeout."
+			case .runDeadline:
+				"The run reached its time limit at “\(stepLabel)”."
+			case .unknown:
+				"The run was stopped at “\(stepLabel)”."
+			}
+		}
+
+		/// What the agent's stop steps did about it; nil when there is nothing to say.
+		public var stopStepsSentence: String? {
+			switch stopSteps {
+			case .finished:
+				"Its stop steps finished."
+			case .failed:
+				"Its stop steps failed."
+			case .none:
+				"No stop steps ran."
+			case .unknown:
+				nil
+			}
 		}
 	}
 
@@ -115,6 +221,101 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			}
 		}
 
+		/// Why the run's pod died under it, or how Homer lost its connection to it
+		/// (`PodTermination`, Homer 1.41, ADR-0100 and ADR-0103).
+		public nonisolated struct Termination: Equatable, Sendable, Decodable {
+			/// Why the connection ended without the command's exit status (Homer 1.48).
+			public nonisolated struct ExecLoss: Equatable, Sendable, Decodable {
+				/// The pod's own answer, as far as it got. Sent to admins only.
+				public nonisolated struct Status: Equatable, Sendable, Decodable {
+					public var reason: String?
+					public var message: String?
+
+					public init(reason: String? = nil, message: String? = nil) {
+						self.reason = reason
+						self.message = message
+					}
+				}
+
+				public var closeCode: Int?
+				/// Empty for anyone but an admin.
+				public var closeReason: String?
+				public var status: Status?
+
+				public init(closeCode: Int? = nil, closeReason: String? = nil, status: Status? = nil) {
+					self.closeCode = closeCode
+					self.closeReason = closeReason
+					self.status = status
+				}
+			}
+
+			/// Kubernetes' own reason (`OOMKilled`, `Evicted`, `DeadlineExceeded`, …), or Homer's
+			/// `PodDeleted`, `PodTerminating` and `ExecChannelLost`.
+			public var reason: String
+			public var message: String
+			/// On `ExecChannelLost`, whether the command had started; nil when unknown.
+			public var launched: Bool?
+			public var execLoss: ExecLoss?
+
+			public init(reason: String, message: String = "", launched: Bool? = nil, execLoss: ExecLoss? = nil) {
+				self.reason = reason
+				self.message = message
+				self.launched = launched
+				self.execLoss = execLoss
+			}
+
+			public init(from decoder: any Decoder) throws {
+				let container = try decoder.container(keyedBy: CodingKeys.self)
+				reason = try container.decode(String.self, forKey: .reason)
+				message = try container.decodeIfPresent(String.self, forKey: .message) ?? ""
+				launched = try container.decodeIfPresent(Bool.self, forKey: .launched)
+				execLoss = try container.decodeIfPresent(ExecLoss.self, forKey: .execLoss)
+			}
+
+			private enum CodingKeys: String, CodingKey {
+				case reason, message, launched, execLoss
+			}
+
+			/// The reason in words; one this app does not know as it was sent.
+			public var title: String {
+				switch reason {
+				case "OOMKilled":
+					"Out of memory"
+				case "Evicted":
+					"Pod evicted"
+				case "DeadlineExceeded":
+					"Pod time limit reached"
+				case "PodDeleted":
+					"Pod deleted"
+				case "PodTerminating":
+					"Pod was being deleted"
+				case "ExecChannelLost":
+					"Lost the connection to the pod"
+				default:
+					reason
+				}
+			}
+
+			/// Whether the lost command had started; nil when that is unknown or beside the point.
+			public var launchedSentence: String? {
+				launched.map { $0 ? "The command was already running." : "The command had not started." }
+			}
+
+			/// How the connection ended, as far as the server says; nil when it says nothing.
+			public var execLossDetail: String? {
+				guard let execLoss else {
+					return nil
+				}
+				let parts = [
+					execLoss.closeCode.map { "Close code \($0)" },
+					execLoss.closeReason,
+					execLoss.status?.reason,
+					execLoss.status?.message,
+				].compactMap(\.self).filter { !$0.isEmpty }
+				return parts.isEmpty ? nil : parts.joined(separator: " · ")
+			}
+		}
+
 		/// The backend's own name for the runner. Sent to admins only — everyone else gets the
 		/// generic `type` (Homer ADR-0077).
 		public var alias: String?
@@ -127,6 +328,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		public var readyAt: Double?
 		public var endedAt: Double?
 		public var startupFailure: StartupFailure?
+		public var termination: Termination?
 
 		public init(
 			alias: String? = nil,
@@ -136,7 +338,8 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			createdAt: Double? = nil,
 			readyAt: Double? = nil,
 			endedAt: Double? = nil,
-			startupFailure: StartupFailure? = nil
+			startupFailure: StartupFailure? = nil,
+			termination: Termination? = nil
 		) {
 			self.alias = alias
 			self.type = type
@@ -146,6 +349,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			self.readyAt = readyAt
 			self.endedAt = endedAt
 			self.startupFailure = startupFailure
+			self.termination = termination
 		}
 
 		/// What the console's Runner column shows.
@@ -170,6 +374,9 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 	/// The running command's type (`Execution.kind`); nil when nothing runs, after a server
 	/// restart, or from an older server.
 	public var currentCommandKind: String?
+	/// The running command's index in the agent's `commands` (`Execution.commandIndex`); nil in the
+	/// same cases as its kind.
+	public var currentCommandIndex: Int?
 	/// When the run's workspace is deleted, in epoch seconds; nil while it runs or before the
 	/// purge is scheduled.
 	public var purgeAt: Double?
@@ -195,6 +402,8 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 	/// as `failureReasonRunId` but sends it only inside the sentence, as " (run #N)", and only to
 	/// someone who may open that run: `blockingRunId` reads either.
 	public var failureReasonRunId: Int?
+	/// Why and where a graceful stop ended the run (Homer 1.42); nil for every other run.
+	public var stop: Stop?
 	/// The artifact globs that survive the workspace purge (`workspace.retain.artifacts`,
 	/// ADR-0053), captured when the run ended. Homer keeps them on the run but does not send
 	/// them yet — decoded when present.
@@ -214,6 +423,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		currentCommand: String? = nil,
 		currentCommandStart: Double? = nil,
 		currentCommandKind: String? = nil,
+		currentCommandIndex: Int? = nil,
 		purgeAt: Double? = nil,
 		runner: Runner? = nil,
 		openQuestions: Int? = nil,
@@ -225,6 +435,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		langfuseTraceUrl: String? = nil,
 		failureReason: String? = nil,
 		failureReasonRunId: Int? = nil,
+		stop: Stop? = nil,
 		retainArtifacts: [String]? = nil,
 		retainedTruncated: Bool? = nil
 	) {
@@ -238,6 +449,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		self.currentCommand = currentCommand
 		self.currentCommandStart = currentCommandStart
 		self.currentCommandKind = currentCommandKind
+		self.currentCommandIndex = currentCommandIndex
 		self.purgeAt = purgeAt
 		self.runner = runner
 		self.openQuestions = openQuestions
@@ -249,6 +461,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		self.langfuseTraceUrl = langfuseTraceUrl
 		self.failureReason = failureReason
 		self.failureReasonRunId = failureReasonRunId
+		self.stop = stop
 		self.retainArtifacts = retainArtifacts
 		self.retainedTruncated = retainedTruncated
 	}
@@ -266,6 +479,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		currentCommand = try container.decodeIfPresent(String.self, forKey: .currentCommand)
 		currentCommandStart = try container.decodeIfPresent(Double.self, forKey: .currentCommandStart)
 		currentCommandKind = try container.decodeIfPresent(String.self, forKey: .currentCommandKind)
+		currentCommandIndex = try container.decodeIfPresent(Int.self, forKey: .currentCommandIndex)
 		purgeAt = try container.decodeIfPresent(Double.self, forKey: .purgeAt)
 		runner = try container.decodeIfPresent(Runner.self, forKey: .runner)
 		openQuestions = try container.decodeIfPresent(Int.self, forKey: .openQuestions)
@@ -277,15 +491,16 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 		langfuseTraceUrl = try container.decodeIfPresent(String.self, forKey: .langfuseTraceUrl)
 		failureReason = try container.decodeIfPresent(String.self, forKey: .failureReason)
 		failureReasonRunId = try container.decodeIfPresent(Int.self, forKey: .failureReasonRunId)
+		stop = try container.decodeIfPresent(Stop.self, forKey: .stop)
 		retainArtifacts = try container.decodeIfPresent([String].self, forKey: .retainArtifacts)
 		retainedTruncated = try container.decodeIfPresent(Bool.self, forKey: .retainedTruncated)
 	}
 
 	private enum CodingKeys: String, CodingKey {
 		case id, status, agentName, group, owner, history, executions, currentCommand, currentCommandStart
-		case currentCommandKind
+		case currentCommandKind, currentCommandIndex
 		case purgeAt, runner, openQuestions, costUsd, costSource, parentProcessId, rootProcessId, tags
-		case langfuseTraceUrl, failureReason, failureReasonRunId, retainArtifacts, retainedTruncated
+		case langfuseTraceUrl, failureReason, failureReasonRunId, stop, retainArtifacts, retainedTruncated
 	}
 
 	/// The run that blocked this one from starting (a lock holder): `failureReasonRunId`, or the
@@ -313,6 +528,26 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 			return nil
 		}
 		return (runId, match.range)
+	}
+
+	/// Why a failed run ended, in a few words for its row: it never started (`failureReason`), a
+	/// graceful stop ended it, or its pod died. Nil when its commands say it.
+	public var endReason: String? {
+		if let failureReason {
+			return failureReason
+		}
+		guard status == .failed else {
+			return nil
+		}
+		return stop?.reason.title ?? runner?.termination?.title
+	}
+
+	/// The command the row at `position` ran, as the output streams' `cmd` names it — `executions`'
+	/// index, or the one past the last for the running command. An older server sends no index;
+	/// there the position is the best guess, as in the console.
+	public func commandIndex(at position: Int) -> Int {
+		let index = executions.indices.contains(position) ? executions[position].commandIndex : currentCommandIndex
+		return index ?? position
 	}
 
 	/// A run a cron tick started, or one of its sub-runs: the scheduler stamps its runs' owner
@@ -347,10 +582,14 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 	public nonisolated struct CommandDot: Equatable, Sendable {
 		public var label: String
 		public var outcome: LastCommandOutcome
+		/// How long the command took, in seconds; nil while it runs, or when its times are missing
+		/// or reversed.
+		public var duration: TimeInterval?
 
-		public init(label: String, outcome: LastCommandOutcome) {
+		public init(label: String, outcome: LastCommandOutcome, duration: TimeInterval? = nil) {
 			self.label = label
 			self.outcome = outcome
+			self.duration = duration
 		}
 	}
 
@@ -359,7 +598,7 @@ public nonisolated struct HomerProcess: Equatable, Sendable, Identifiable, Decod
 	/// and gets none; nor do commands still ahead, since the list does not say how many there are.
 	public var commandDots: [CommandDot] {
 		var dots = executions.filter { $0.skipped != true }.map {
-			CommandDot(label: $0.label, outcome: $0.resultCode == 0 ? .succeeded : .failed)
+			CommandDot(label: $0.label, outcome: $0.resultCode == 0 ? .succeeded : .failed, duration: $0.duration)
 		}
 		if status == .working, let currentCommand {
 			dots.append(CommandDot(label: currentCommand, outcome: .running))

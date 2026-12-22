@@ -109,6 +109,10 @@ public nonisolated struct HomerAgent: Equatable, Sendable, Identifiable, Decodab
 	public nonisolated struct Cron: Equatable, Sendable, Decodable {
 		public var expression: String
 		public var timezone: String
+		/// False when the deployment turned the schedule off (`cron.enabled`, Homer 1.46): nothing
+		/// fires by itself, but Run Now still does. True from an older server.
+		public var isEnabled: Bool
+		/// Nil while the schedule is off.
 		public var nextRunAt: Double?
 		public var lastRunAt: Double?
 		/// The run the last firing started, if it started one.
@@ -117,28 +121,33 @@ public nonisolated struct HomerAgent: Equatable, Sendable, Identifiable, Decodab
 		public init(
 			expression: String,
 			timezone: String,
+			isEnabled: Bool = true,
 			nextRunAt: Double? = nil,
 			lastRunAt: Double? = nil,
 			lastRunProcessId: Int? = nil
 		) {
 			self.expression = expression
 			self.timezone = timezone
-			self.nextRunAt = nextRunAt
+			self.isEnabled = isEnabled
+			self.nextRunAt = isEnabled ? nextRunAt : nil
 			self.lastRunAt = lastRunAt
 			self.lastRunProcessId = lastRunProcessId
 		}
 
 		public init(from decoder: any Decoder) throws {
 			let container = try decoder.container(keyedBy: CodingKeys.self)
-			expression = try container.decode(String.self, forKey: .expression)
-			timezone = try container.decodeIfPresent(String.self, forKey: .timezone) ?? ""
-			nextRunAt = try container.decodeIfPresent(Double.self, forKey: .nextRunAt)
-			lastRunAt = try container.decodeIfPresent(Double.self, forKey: .lastRunAt)
-			lastRunProcessId = try container.decodeIfPresent(Int.self, forKey: .lastRunProcessId)
+			try self.init(
+				expression: container.decode(String.self, forKey: .expression),
+				timezone: container.decodeIfPresent(String.self, forKey: .timezone) ?? "",
+				isEnabled: container.decodeIfPresent(Bool.self, forKey: .enabled) ?? true,
+				nextRunAt: container.decodeIfPresent(Double.self, forKey: .nextRunAt),
+				lastRunAt: container.decodeIfPresent(Double.self, forKey: .lastRunAt),
+				lastRunProcessId: container.decodeIfPresent(Int.self, forKey: .lastRunProcessId)
+			)
 		}
 
 		private enum CodingKeys: String, CodingKey {
-			case expression, timezone, nextRunAt, lastRunAt, lastRunProcessId
+			case expression, timezone, enabled, nextRunAt, lastRunAt, lastRunProcessId
 		}
 	}
 
@@ -240,6 +249,36 @@ public nonisolated struct HomerAgent: Equatable, Sendable, Identifiable, Decodab
 
 nonisolated struct HomerAgentListResponse: Decodable {
 	var agents: [HomerAgent]
+}
+
+/// The definitions the server's last agent scan skipped, and why (`GET /api/v1/agents/load-errors`,
+/// Homer 1.44).
+public nonisolated struct HomerAgentLoadErrors: Equatable, Sendable, Decodable {
+	/// One message per agent, as the server words it.
+	public var errors: [String]
+	/// How many more there were than the server keeps (500).
+	public var truncated: Int
+
+	public init(errors: [String] = [], truncated: Int = 0) {
+		self.errors = errors
+		self.truncated = truncated
+	}
+
+	public init(from decoder: any Decoder) throws {
+		let container = try decoder.container(keyedBy: CodingKeys.self)
+		errors = try container.decode([String].self, forKey: .errors)
+		truncated = try container.decodeIfPresent(Int.self, forKey: .truncated) ?? 0
+	}
+
+	private enum CodingKeys: String, CodingKey {
+		case errors, truncated
+	}
+
+	/// `2 agents failed to load`.
+	public var title: String {
+		let count = errors.count + truncated
+		return "\(count) \(count == 1 ? "agent" : "agents") failed to load"
+	}
 }
 
 /// What `POST /api/v1/agents/reload` changed.

@@ -27,7 +27,7 @@ struct HomerProcessOutputView: View {
 
 	private var header: some View {
 		HStack(spacing: 10) {
-			Text(store.isLiveCommand ? "Live Output — Command \(store.executionIndex)" : "Output — Command \(store.executionIndex)")
+			Text(store.isLiveCommand ? "Live Output — Command \(store.commandIndex)" : "Output — Command \(store.commandIndex)")
 				.scaledFont(.headline)
 
 			Picker("Stream", selection: $store.stream) {
@@ -197,6 +197,18 @@ struct HomerLLMConversationView: View {
 					}
 				}
 				.listRowSeparator(.hidden)
+
+				if let prompt = conversation.prompt {
+					HomerTranscriptBlock(
+						title: "Prompt",
+						titleColor: .secondary,
+						preview: String(prompt.prefix(100)),
+						isRunning: false
+					) {
+						blockText(prompt, color: .primary)
+					}
+					.listRowSeparator(.hidden)
+				}
 
 				ForEach(Array(conversation.items.enumerated()), id: \.element.id) { index, item in
 					row(item, isLastMessage: index == conversation.lastMessageIndex)

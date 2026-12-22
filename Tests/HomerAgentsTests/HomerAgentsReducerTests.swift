@@ -215,6 +215,56 @@ struct HomerAgentsReducerTests {
 		}
 	}
 
+	@Test("an admin's page reads the load errors with each poll; dismissed, they stay away until they change")
+	func loadErrors() async {
+		let clock = TestClock()
+		let errors = LockIsolated(HomerAgentLoadErrors(errors: ["bad: invalid"]))
+		let store = TestStore(initialState: loadedState()) {
+			HomerAgentsReducer()
+		} withDependencies: { [factory, nightly] in
+			$0.continuousClock = clock
+			$0[HomerAgentsClient.self].agents = { _ in [factory, nightly] }
+			$0[HomerAgentsClient.self].loadErrors = { _ in errors.value }
+		}
+
+		await store.send(.loadErrorsNeeded) {
+			$0.readsLoadErrors = true
+		}
+		await store.receive(\.agentsLoaded)
+		await store.receive(\.loadErrorsLoaded) {
+			$0.loadErrors = HomerAgentLoadErrors(errors: ["bad: invalid"])
+		}
+		#expect(store.state.visibleLoadErrors?.title == "1 agent failed to load")
+
+		await store.send(.loadErrorsDismissed) {
+			$0.dismissedLoadErrors = HomerAgentLoadErrors(errors: ["bad: invalid"])
+		}
+		#expect(store.state.visibleLoadErrors == nil)
+
+		let more = HomerAgentLoadErrors(errors: ["bad: invalid", "worse: invalid"], truncated: 1)
+		errors.setValue(more)
+		await clock.advance(by: HomerAgentsReducer.pollInterval)
+		await store.receive(\.agentsLoaded)
+		await store.receive(\.loadErrorsLoaded) {
+			$0.loadErrors = more
+		}
+		#expect(store.state.visibleLoadErrors?.title == "3 agents failed to load")
+
+		await store.send(.hidden) {
+			$0.shownPage = nil
+		}
+	}
+
+	@Test("Reload's own result stands in for the load errors it lists")
+	func loadErrorsBesideReload() {
+		var state = loadedState()
+		state.loadErrors = HomerAgentLoadErrors(errors: ["bad: invalid"])
+		state.reloadResult = HomerAgentReloadResult(errors: ["bad: invalid"])
+		#expect(state.visibleLoadErrors == nil)
+		state.reloadResult = HomerAgentReloadResult(added: ["factory"])
+		#expect(state.visibleLoadErrors != nil)
+	}
+
 	@Test("a refused reload says why")
 	func reloadFails() async {
 		let store = TestStore(initialState: loadedState()) {

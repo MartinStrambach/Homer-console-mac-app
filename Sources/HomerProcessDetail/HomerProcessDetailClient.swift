@@ -21,7 +21,7 @@ public struct HomerProcessDetailClient: Sendable {
 	public var logEvents: @Sendable (
 		_ baseURL: String,
 		_ processId: Int,
-		_ executionIndex: Int,
+		_ commandIndex: Int,
 		_ stream: HomerOutputStream,
 		_ offset: Int
 	) -> AsyncThrowingStream<HomerLogEvent, any Error> = { _, _, _, _, _ in .finished() }
@@ -29,7 +29,7 @@ public struct HomerProcessDetailClient: Sendable {
 	public var llmEvents: @Sendable (
 		_ baseURL: String,
 		_ processId: Int,
-		_ executionIndex: Int,
+		_ commandIndex: Int,
 		_ lastEventID: String?
 	) -> AsyncThrowingStream<HomerLLMStreamEvent, any Error> = { _, _, _, _ in .finished() }
 	/// Saves an artifact to the Downloads folder, as the console's browser download does, shows
@@ -47,10 +47,10 @@ extension HomerProcessDetailClient: DependencyKey {
 		artifacts: { try await HomerAPI.artifacts(baseURL: $0, processId: $1) },
 		artifactContent: { try await HomerAPI.artifactContent(baseURL: $0, processId: $1, path: $2) },
 		logEvents: {
-			HomerAPI.logEvents(baseURL: $0, processId: $1, executionIndex: $2, stream: $3, offset: $4)
+			HomerAPI.logEvents(baseURL: $0, processId: $1, commandIndex: $2, stream: $3, offset: $4)
 		},
 		llmEvents: {
-			HomerAPI.llmEvents(baseURL: $0, processId: $1, executionIndex: $2, after: $3)
+			HomerAPI.llmEvents(baseURL: $0, processId: $1, commandIndex: $2, after: $3)
 		},
 		downloadArtifact: { baseURL, processId, path in
 			let (data, _) = try await HomerAPI.artifact(baseURL: baseURL, processId: processId, path: path)

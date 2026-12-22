@@ -184,6 +184,9 @@ struct HomerAgentDetailView: View {
 				if !cron.timezone.isEmpty {
 					Text("(\(cron.timezone))")
 				}
+				if !cron.isEnabled {
+					HomerCronOffPill()
+				}
 			}
 			HStack(spacing: 4) {
 				Text("Last run:")

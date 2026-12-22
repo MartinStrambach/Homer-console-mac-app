@@ -68,7 +68,15 @@ package struct HomerAgentsView: View {
 			if let result = store.reloadResult {
 				HomerAgentReloadBanner(result: result) { store.send(.reloadResultDismissed) }
 			}
+			if let loadErrors = store.visibleLoadErrors {
+				HomerAgentLoadErrorsBanner(loadErrors: loadErrors) { store.send(.loadErrorsDismissed) }
+			}
 			content
+		}
+		.task {
+			if user.isAdmin {
+				store.send(.loadErrorsNeeded)
+			}
 		}
 	}
 

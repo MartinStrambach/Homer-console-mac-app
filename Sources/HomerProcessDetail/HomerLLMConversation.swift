@@ -14,6 +14,9 @@ public nonisolated enum HomerLLMEvent: Equatable, Sendable {
 	case toolCall(Tool)
 	case toolResult(id: String, output: String, isError: Bool)
 	case turnEnd(TurnEnd)
+	/// What the harness was started with, secrets redacted: the server's own event (Homer 1.47),
+	/// ahead of the harness's. Not replayed once the server has restarted.
+	case prompt(String)
 	/// A retried API error, or a kind this app does not know: neither is shown.
 	case other
 
@@ -149,6 +152,8 @@ public nonisolated enum HomerLLMEvent: Equatable, Sendable {
 				apiDurationMs: Self.double(event["durationApiMs"]),
 				turns: Self.int(event["numTurns"])
 			))
+		case "prompt":
+			self = .prompt(Self.clip(event["text"] as? String ?? ""))
 		default:
 			self = .other
 		}
@@ -262,6 +267,8 @@ public nonisolated struct HomerLLMConversation: Equatable, Sendable {
 		}
 	}
 
+	/// The prompt the harness was started with, when the server sends it.
+	public private(set) var prompt: String?
 	/// The first model a `session_start` names — Claude's hook lines come first without one.
 	public private(set) var sessionModel: String?
 	/// The first `turn_end`: how the run ended.
@@ -339,6 +346,10 @@ public nonisolated struct HomerLLMConversation: Equatable, Sendable {
 		case let .turnEnd(turnEnd):
 			if outcome == nil {
 				outcome = turnEnd
+			}
+		case let .prompt(text):
+			if prompt == nil, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+				prompt = text
 			}
 		case .other:
 			break

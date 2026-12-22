@@ -500,9 +500,9 @@ extension HomerDispatch: HomerRecordPresentation {
 		[
 			HomerChainNode(caption: "Asked by", systemImage: "questionmark.bubble", name: originAgentName, processId: originProcessId),
 			HomerChainNode(
-				caption: status == .pending ? "Waits for" : "Question",
+				caption: status == .pending ? "Waits for" : isGroup ? "Questions" : "Question",
 				systemImage: "text.bubble",
-				name: status == .pending ? "Answer" : "Answered",
+				name: status != .pending ? "Answered" : isGroup ? "\(allQuestionIds.count) answers" : "Answer",
 				processId: nil
 			),
 			HomerChainNode(
@@ -515,7 +515,9 @@ extension HomerDispatch: HomerRecordPresentation {
 	}
 
 	var sentence: String {
-		"When the question run \(originProcessId) asked is answered, start \(agentName). Asked by \(originAgentName)."
+		isGroup
+			? "When all \(allQuestionIds.count) questions run \(originProcessId) asked are answered, start \(agentName). Asked by \(originAgentName)."
+			: "When the question run \(originProcessId) asked is answered, start \(agentName). Asked by \(originAgentName)."
 	}
 
 	var runs: [HomerRecordRun] {
@@ -524,7 +526,7 @@ extension HomerDispatch: HomerRecordPresentation {
 	}
 
 	var cancelHelp: String {
-		"Expire the question so \(agentName) never starts"
+		"Expire the \(isGroup ? "questions" : "question") so \(agentName) never starts"
 	}
 
 	var detailRecord: HomerRecordDetailReducer.Record {

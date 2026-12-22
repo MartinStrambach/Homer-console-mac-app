@@ -62,7 +62,7 @@ struct HomerProcessDetailModelsTests {
 		#expect(HomerArtifactPath.apiPath("/tmp/homer/workspace-7/artifacts/cmd_0.out") == "cmd_0.out")
 		#expect(HomerArtifactPath.apiPath("reports/summary.json") == "reports/summary.json")
 		#expect(HomerArtifactPath.fileName("reports/summary.json") == "summary.json")
-		#expect(HomerArtifactPath.liveOutput(executionIndex: 3, stream: .stderr) == "cmd_3.err")
+		#expect(HomerArtifactPath.liveOutput(commandIndex: 3, stream: .stderr) == "cmd_3.err")
 	}
 
 	@Test("workflow nodes come in the order the Mermaid source declares them")
@@ -264,6 +264,21 @@ struct HomerLLMConversationTests {
 		// The first turn_end is the outcome, and its model wins over the session's.
 		#expect(conversation.outcome?.status == .success)
 		#expect(conversation.model == "claude-opus-5-5-20261101")
+	}
+
+	@Test("the starting prompt is kept apart from the messages; its cursor comes before the first event's")
+	func prompt() throws {
+		#expect(try event(#"{"type":"prompt","text":"Fix the build."}"#) == .prompt("Fix the build."))
+		let conversation = HomerLLMConversation([
+			.prompt("Fix the build."),
+			.assistantMessage(messageID: "m1", text: "Done."),
+		])
+		#expect(conversation.prompt == "Fix the build.")
+		#expect(conversation.items.count == 1)
+		#expect(conversation.turns == 1)
+
+		let cursor = try #require(HomerLLMCursor("1:0:0:-1"))
+		#expect(try #require(HomerLLMCursor("1:0:0:0")).placement(after: cursor) == .next)
 	}
 
 	@Test("a call without a result is in flight; a result before its call still lands on it")
