@@ -9,6 +9,7 @@ struct HomerFormatTests {
 		let utc = try #require(TimeZone(identifier: "UTC"))
 
 		#expect(HomerFormat.timestamp(1_700_000_100, timeZone: utc) == "14.11.23 22:15:00")
+		#expect(HomerFormat.timeOfDay(1_700_000_100, timeZone: utc) == "22:15:00")
 	}
 
 	@Test("cost keeps four decimals")

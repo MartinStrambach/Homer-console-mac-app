@@ -5,10 +5,19 @@ import Foundation
 public nonisolated enum HomerFormat {
 	/// `07.10.26 18:52:55` — the console's timestamp, in local time.
 	public static func timestamp(_ epochSeconds: Double, timeZone: TimeZone = .current) -> String {
+		format(epochSeconds, as: "dd.MM.yy HH:mm:ss", timeZone: timeZone)
+	}
+
+	/// `18:52:55` — the timestamp without its date, in local time.
+	public static func timeOfDay(_ epochSeconds: Double, timeZone: TimeZone = .current) -> String {
+		format(epochSeconds, as: "HH:mm:ss", timeZone: timeZone)
+	}
+
+	private static func format(_ epochSeconds: Double, as dateFormat: String, timeZone: TimeZone) -> String {
 		let formatter = DateFormatter()
 		formatter.locale = Locale(identifier: "en_US_POSIX")
 		formatter.timeZone = timeZone
-		formatter.dateFormat = "dd.MM.yy HH:mm:ss"
+		formatter.dateFormat = dateFormat
 		return formatter.string(from: Date(timeIntervalSince1970: epochSeconds))
 	}
 
