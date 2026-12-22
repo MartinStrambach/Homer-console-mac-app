@@ -28,6 +28,9 @@ public struct HomerInstanceReducer: Sendable {
 	/// Root rows whose Flow cell is summarized, in list order. Each cell is one request, so the
 	/// count is bounded rather than growing with "Load more" — the console caps it the same.
 	static let flowSummaryRowLimit = 20
+	/// How long typing in the search box pauses before the Flow cells of the rows it leaves
+	/// are read.
+	static let searchFlowSummaryDelay: Duration = .milliseconds(300)
 	/// Kill All reads the runs to kill in pages of the server's largest `limit`.
 	static let killAllFetchLimit = 1000
 	/// Kill All's kills under way at once. Homer has no bulk kill, and each kill counts against
@@ -64,6 +67,9 @@ public struct HomerInstanceReducer: Sendable {
 		/// Leaves cron-started runs out of the list. The server has no owner filter, so it hides
 		/// loaded rows rather than changing the query: `processTotal` and paging still count them.
 		public var hidesScheduledRuns = false
+		/// Narrows the loaded rows to those matching every word (`HomerProcessSearch`). Like
+		/// `hidesScheduledRuns` it is a view of the list, not part of the query.
+		public var searchText = ""
 		/// Whether the Agent column shows each run's group next to its agent. A preference of the
 		/// app, not of the instance: every instance shares it, and it outlives a relaunch.
 		@Shared(.homerShowsGroupLabels)
@@ -223,14 +229,24 @@ public struct HomerInstanceReducer: Sendable {
 			!statusFilter.isEmpty || agentFilter != nil || !tagFilter.isEmpty || parentFilter != nil
 		}
 
-		/// The table's rows: the loaded runs, less the scheduled ones while they are hidden.
+		/// Whether the search box narrows the rows.
+		public var isSearching: Bool {
+			!HomerProcessSearch(searchText).isEmpty
+		}
+
+		/// The table's rows: the loaded runs, less the scheduled ones while they are hidden and
+		/// those the search does not match.
 		public var visibleProcesses: IdentifiedArrayOf<HomerProcess> {
-			hidesScheduledRuns ? processes.filter { !$0.isScheduled } : processes
+			let search = HomerProcessSearch(searchText)
+			guard hidesScheduledRuns || !search.isEmpty else {
+				return processes
+			}
+			return processes.filter { (!hidesScheduledRuns || !$0.isScheduled) && search.matches($0) }
 		}
 
 		/// Loaded runs left out of the table by `hidesScheduledRuns`.
 		public var hiddenScheduledRunCount: Int {
-			processes.count - visibleProcesses.count
+			hidesScheduledRuns ? processes.count(where: \.isScheduled) : 0
 		}
 
 		/// What the listed runs cost together — the rows shown, not every match, as in the
@@ -398,6 +414,11 @@ public struct HomerInstanceReducer: Sendable {
 			case .binding(\.hidesScheduledRuns):
 				// The same rows, fewer of them shown: only the Flow cells follow.
 				return syncFlowSummaries(&state)
+
+			case .binding(\.searchText):
+				// As for hiding scheduled runs, but once typing pauses: every keystroke would
+				// otherwise read the Flow cells of a new set of rows.
+				return syncFlowSummaries(&state, after: Self.searchFlowSummaryDelay)
 
 			case .binding:
 				return .none
@@ -1197,7 +1218,7 @@ public struct HomerInstanceReducer: Sendable {
 
 	/// Keeps the Flow cells' summaries in step with the rows on screen: a new set of top roots
 	/// restarts their poll, leaving the root view stops it.
-	private func syncFlowSummaries(_ state: inout State) -> Effect<Action> {
+	private func syncFlowSummaries(_ state: inout State, after delay: Duration? = nil) -> Effect<Action> {
 		let rootIDs = state.showsFlowColumn
 			? Array(state.visibleProcesses.ids.prefix(Self.flowSummaryRowLimit))
 			: []
@@ -1211,6 +1232,9 @@ public struct HomerInstanceReducer: Sendable {
 			return .cancel(id: CancelID.flowSummaryPolling)
 		}
 		return .run { [baseURL = state.baseURL] send in
+			if let delay {
+				try await clock.sleep(for: delay)
+			}
 			while true {
 				let summaries = await withTaskGroup(of: (Int, HomerFlowSummary?).self) { group in
 					for rootID in rootIDs {

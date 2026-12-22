@@ -15,6 +15,9 @@ struct HomerProcessListView: View {
 	@State
 	private var selection: Set<HomerProcess.ID> = []
 
+	@FocusState
+	private var isSearchFocused: Bool
+
 	var body: some View {
 		VStack(spacing: 0) {
 			filterBar
@@ -67,6 +70,8 @@ struct HomerProcessListView: View {
 			}
 
 			HStack(spacing: 10) {
+				searchField
+
 				Picker("Agent", selection: Binding(
 					get: { store.agentFilter },
 					set: { store.send(.agentFilterChanged($0)) }
@@ -120,6 +125,41 @@ struct HomerProcessListView: View {
 		}
 		.padding(.horizontal)
 		.padding(.vertical, 8)
+	}
+
+	/// Narrows the loaded rows; the server has no text search (`HomerProcessSearch`).
+	private var searchField: some View {
+		HStack(spacing: 6) {
+			Image(systemName: "magnifyingglass")
+				.foregroundStyle(.secondary)
+			TextField("Search runs…", text: $store.searchText)
+				.textFieldStyle(.plain)
+				.focused($isSearchFocused)
+				.onExitCommand {
+					store.send(.binding(.set(\.searchText, "")))
+				}
+			if !store.searchText.isEmpty {
+				Button {
+					store.send(.binding(.set(\.searchText, "")))
+				} label: {
+					Image(systemName: "xmark.circle.fill")
+						.foregroundStyle(.secondary)
+				}
+				.buttonStyle(.plain)
+				.help("Clear the search")
+			}
+		}
+		.padding(.horizontal, 10)
+		.padding(.vertical, 4)
+		.background(.fill.tertiary, in: Capsule())
+		.frame(minWidth: 160, idealWidth: 240, maxWidth: 280)
+		.help("Search the loaded runs by ID (#123 for one run), agent, group, tag, last command, failure or owner (⌘F); Esc clears")
+		.background {
+			// Bound only while the list is on screen: the other pages have their own ⌘F.
+			Button("") { isSearchFocused = true }
+				.keyboardShortcut("f", modifiers: .command)
+				.hidden()
+		}
 	}
 
 	/// Kills every run of a group the user may kill — not only the rows listed. It asks first,
@@ -209,11 +249,13 @@ struct HomerProcessListView: View {
 			)
 		}
 		else if store.visibleProcesses.isEmpty {
-			// Every loaded row is scheduled; older runs may not be, so Load More stays at hand.
+			// Every loaded row is hidden; older runs may not be, so Load More stays at hand.
 			EmptyStateView(
 				title: "No Processes",
-				systemImage: "tray",
-				description: "Every loaded run is scheduled."
+				systemImage: store.isSearching ? "magnifyingglass" : "tray",
+				description: store.isSearching
+					? "No loaded run matches \u{201C}\(store.searchText.trimmingCharacters(in: .whitespaces))\u{201D}."
+					: "Every loaded run is scheduled."
 			)
 			Divider()
 			footer
@@ -432,6 +474,13 @@ struct HomerProcessListView: View {
 					.scaledFont(.callout)
 					.foregroundStyle(.tertiary)
 					.monospacedDigit()
+			}
+			if store.isSearching {
+				Text("(searched the \(store.processes.count) loaded)")
+					.scaledFont(.callout)
+					.foregroundStyle(.tertiary)
+					.monospacedDigit()
+					.help("The search narrows the runs already loaded; Load More reads older ones")
 			}
 			Spacer()
 			if store.canLoadMoreProcesses {
