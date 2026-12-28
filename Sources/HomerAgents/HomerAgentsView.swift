@@ -14,8 +14,6 @@ package struct HomerAgentsView: View {
 	var store: StoreOf<HomerAgentsReducer>
 	let user: HomerUser
 
-	@FocusState
-	private var isSearchFocused: Bool
 	/// The grid's width, for how many columns of cards fit.
 	@State
 	private var gridWidth: CGFloat = 0
@@ -82,37 +80,11 @@ package struct HomerAgentsView: View {
 
 	private var toolbar: some View {
 		HStack(spacing: 10) {
-			HStack(spacing: 6) {
-				Image(systemName: "magnifyingglass")
-					.foregroundStyle(.secondary)
-				TextField("Search agents…", text: $store.searchText)
-					.textFieldStyle(.plain)
-					.focused($isSearchFocused)
-					.onExitCommand {
-						store.send(.binding(.set(\.searchText, "")))
-					}
-				if !store.searchText.isEmpty {
-					Button {
-						store.send(.binding(.set(\.searchText, "")))
-					} label: {
-						Image(systemName: "xmark.circle.fill")
-							.foregroundStyle(.secondary)
-					}
-					.buttonStyle(.plain)
-					.help("Clear the search")
-				}
-			}
-			.padding(.horizontal, 10)
-			.padding(.vertical, 6)
-			.background(.fill.tertiary, in: Capsule())
-			.frame(maxWidth: 360)
-			.help("Search agents by name (⌘F); Esc clears")
-			.background {
-				// Only while the cards are on screen: an agent's page and the editor have their own ⌘F.
-				Button("") { isSearchFocused = true }
-					.keyboardShortcut("f", modifiers: .command)
-					.hidden()
-			}
+			HomerAgentSearchField(
+				prompt: "Search agents…",
+				text: $store.searchText,
+				help: "Search agents by name (⌘F); Esc clears"
+			)
 
 			Picker("Show", selection: $store.scheduleFilter) {
 				let counts = store.agentCounts
