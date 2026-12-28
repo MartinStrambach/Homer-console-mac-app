@@ -5,7 +5,8 @@ import HomerUI
 import SwiftUI
 
 /// The Schedules page of the selected instance (the console's `schedules/page.tsx`): its agents
-/// that run on a cron, soonest next run first, each with Run Now (fire it now as the cron would).
+/// that run on a cron, soonest next run first, each with Run Now (fire it now as the cron would),
+/// under a search (⌘F).
 /// Admins only — the console shows it to no one else, and the instance never tells this reducer
 /// it is on screen for anyone else.
 package struct HomerSchedulesView: View {
@@ -43,6 +44,8 @@ package struct HomerSchedulesView: View {
 
 	private var schedules: some View {
 		VStack(spacing: 0) {
+			toolbar
+			Divider()
 			if let error = store.loadError {
 				HomerErrorBanner(message: error)
 			}
@@ -57,6 +60,13 @@ package struct HomerSchedulesView: View {
 					description: "Agents with a cron show up here."
 				)
 			}
+			else if store.filteredSchedules.isEmpty {
+				EmptyStateView(
+					title: "No Matching Schedules",
+					systemImage: "calendar.badge.clock",
+					description: "No schedule matches \u{201C}\(store.scheduleSearchText.trimmingCharacters(in: .whitespaces))\u{201D}."
+				)
+			}
 			else {
 				ScrollView {
 					VStack(alignment: .leading, spacing: 16) {
@@ -65,7 +75,7 @@ package struct HomerSchedulesView: View {
 							.foregroundStyle(.secondary)
 						stats
 						LazyVStack(spacing: 10) {
-							ForEach(store.schedules) { agent in
+							ForEach(store.filteredSchedules) { agent in
 								if let cron = agent.cron {
 									HomerScheduleRow(
 										agent: agent,
@@ -88,14 +98,28 @@ package struct HomerSchedulesView: View {
 		.alert($store.scope(\.$alert, action: \.alert))
 	}
 
+	private var toolbar: some View {
+		HStack(spacing: 10) {
+			HomerAgentSearchField(
+				prompt: "Search schedules…",
+				text: $store.scheduleSearchText,
+				help: "Search schedules by agent, description, cron or timezone (⌘F); Esc clears"
+			)
+			Spacer()
+		}
+		.scaledFont(.callout)
+		.padding(.horizontal)
+		.padding(.vertical, 8)
+	}
+
 	/// From this wide on, a schedule's next and last run sit beside the agent, as columns.
 	private static let wideRowWidth: CGFloat = 820
 
-	/// The schedules at a glance: how many, which fires next, how many fire within a day, and
-	/// which fired last.
+	/// The schedules listed, at a glance: how many, which fires next, how many fire within a day,
+	/// and which fired last. They follow the search, as the process list's totals do.
 	private var stats: some View {
 		TimelineView(.periodic(from: .now, by: 30)) { context in
-			let schedules = store.schedules
+			let schedules = store.filteredSchedules
 			let now = context.date.timeIntervalSince1970
 			let next = schedules.first { $0.cron?.nextRunAt != nil }
 			let dueWithinDay = schedules.count { agent in

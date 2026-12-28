@@ -123,6 +123,39 @@ struct HomerAgentsReducerTests {
 		#expect(state.schedules == [nightly])
 	}
 
+	@Test("the Schedules search needs every word in something the card shows, apart from the Agents search")
+	func scheduleSearch() {
+		let report = HomerAgent(
+			name: "report",
+			description: "Posts the café numbers",
+			cron: HomerAgent.Cron(expression: "0 9 * * 1-5", timezone: "Europe/Prague", nextRunAt: 1_750_000_000)
+		)
+		var state = loadedState()
+		state.agents = [factory, nightly, report]
+		#expect(state.filteredSchedules == [report, nightly])
+
+		// Name, description, expression, the expression in words, timezone.
+		for (search, expected) in [
+			("NIGHT", [nightly]),
+			("cafe", [report]),
+			("0 3 *", [nightly]),
+			("weekdays 09:00", [report]),
+			("prague", [report]),
+			("prague night", []),
+			("factory", []),
+			("  ", [report, nightly]),
+		] {
+			state.scheduleSearchText = search
+			#expect(state.filteredSchedules == expected, "\(search)")
+		}
+
+		state.scheduleSearchText = "report"
+		#expect(state.filteredAgents == [factory, nightly, report])
+		state.scheduleSearchText = ""
+		state.searchText = "factory"
+		#expect(state.filteredSchedules == [report, nightly])
+	}
+
 	@Test("the schedule filter narrows the cards, and its counts follow the search")
 	func scheduleFilter() {
 		var state = loadedState()

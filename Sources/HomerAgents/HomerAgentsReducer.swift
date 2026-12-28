@@ -48,6 +48,8 @@ public struct HomerAgentsReducer: Sendable {
 		public internal(set) var loadError: String?
 		/// The console's search: agents whose name contains it, ignoring case.
 		public var searchText = ""
+		/// The Schedules page's own search, which the console has none of (`filteredSchedules`).
+		public var scheduleSearchText = ""
 		public var scheduleFilter: ScheduleFilter = .all
 		/// The Agents page's group tab (the console's `?group=`); nil for All. A group the list no
 		/// longer has is kept but reads as All (`activeGroup`), as the console falls back.
@@ -160,9 +162,31 @@ public struct HomerAgentsReducer: Sendable {
 			return agents.filter { $0.name.lowercased().contains(search) }
 		}
 
-		/// The Schedules page's rows.
+		/// Every agent with a cron, in the Schedules page's order.
 		public var schedules: [HomerAgent] {
 			HomerAgent.schedules(agents)
+		}
+
+		/// The Schedules page's rows: the schedules with every word of the search in something
+		/// their card shows, ignoring case and diacritics.
+		public var filteredSchedules: [HomerAgent] {
+			let terms = scheduleSearchText.split(whereSeparator: \.isWhitespace)
+			guard !terms.isEmpty else {
+				return schedules
+			}
+			return schedules.filter { agent in
+				let fields = [
+					agent.name,
+					agent.description,
+					agent.cron?.expression,
+					agent.cron?.summary,
+					agent.cron?.timezone,
+				]
+				.compactMap(\.self)
+				return terms.allSatisfy { term in
+					fields.contains { $0.localizedStandardContains(term) }
+				}
+			}
 		}
 
 		/// What the editor's Back returns to: the agent's page under it, or the page it was
